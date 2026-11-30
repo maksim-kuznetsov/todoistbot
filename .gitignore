@@ -43,6 +43,12 @@ project.fragment.lock.json
 *.snupkg
 .dotnet/
 
+# Локальные файлы баз данных
+*.db
+*.db-shm
+*.db-wal
+todobot.db*
+
 # Secrets / local config — секреты не должны попадать в VCS
 appsettings.*.local.json
 appsettings.Local.json
