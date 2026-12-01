@@ -21,11 +21,11 @@ public sealed class TasksPageCallbackHandlerTests
             context.Callback(TaskCallbackData.More),
             CancellationToken.None);
 
-        await context.Sender.Received(1).TryEditTextWithKeyboardAsync(
+        await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<string>(text => text.Contains("Показаны 11–12") && text.Contains("11. Задача 11")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 11–12") && Flatten(message).Contains("11. ⚪ Задача 11")),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         var view = await context.ViewStore.GetAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
@@ -49,11 +49,11 @@ public sealed class TasksPageCallbackHandlerTests
             "callback-id",
             TasksMessages.LastPage,
             Arg.Any<CancellationToken>());
-        await context.Sender.DidNotReceive().TryEditTextWithKeyboardAsync(
+        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
             Arg.Any<TelegramUserId>(),
             Arg.Any<int>(),
-            Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -101,11 +101,11 @@ public sealed class TasksPageCallbackHandlerTests
         var context = new TaskTestContext();
         await SeedViewAsync(context, 12, pageIndex: 0);
         context.Sender
-            .TryEditTextWithKeyboardAsync(
+            .TryEditRichMessageAsync(
                 Arg.Any<TelegramUserId>(),
                 Arg.Any<int>(),
-                Arg.Any<string>(),
-                Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+                Arg.Any<TelegramRichMessage>(),
+                Arg.Any<TelegramRichFallback>(),
                 Arg.Any<CancellationToken>())
             .Returns(Result.Failure(new Error("telegram.edit_failed", "Не удалось обновить сообщение.")));
 
@@ -142,5 +142,24 @@ public sealed class TasksPageCallbackHandlerTests
             context.TimeProvider.GetUtcNow(),
             items);
         await context.ViewStore.SaveAsync(view, CancellationToken.None);
+    }
+
+    private static string Flatten(TelegramRichMessage message)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is TelegramRichText text)
+                {
+                    builder.Append(text.Text);
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
     }
 }

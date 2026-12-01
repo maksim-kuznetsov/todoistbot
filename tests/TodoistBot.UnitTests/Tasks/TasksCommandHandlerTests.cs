@@ -42,10 +42,10 @@ public sealed class TasksCommandHandlerTests
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             Arg.Is<string>(text => text.Contains("Активных задач нет")),
             Arg.Any<CancellationToken>());
-        await context.Sender.DidNotReceive().SendTextWithKeyboardAsync(
+        await context.Sender.DidNotReceive().SendRichMessageAsync(
             Arg.Any<TelegramUserId>(),
-            Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -70,10 +70,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(text => text.Contains("Показаны 1–3") && text.Contains("Раньше") && !text.Contains("Чужой проект")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–3") && Flatten(message).Contains("Раньше") && !Flatten(message).Contains("Чужой проект")),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
 
         var saved = await context.ViewStore.GetAsync(
@@ -103,10 +103,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(text => text.Contains("Показаны 1–10") && !text.Contains("11. Задача 11")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–10") && !Flatten(message).Contains("11. ⚪ Задача 11")),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -155,11 +155,11 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).TryEditTextWithKeyboardAsync(
+        await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<string>(text => text.Contains("кнопки временно недоступны")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Is<TelegramRichFallback>(fallback => fallback.Text.Contains("кнопки временно недоступны")),
             Arg.Any<CancellationToken>());
     }
 
@@ -175,10 +175,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.DidNotReceive().SendTextWithKeyboardAsync(
+        await context.Sender.DidNotReceive().SendRichMessageAsync(
             Arg.Any<TelegramUserId>(),
-            Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         await context.Sender.Received(1).SendTextAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
@@ -207,10 +207,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(t => t.Contains("Входящие") && t.Contains("Вход") && t.Contains("Без проекта") && !t.Contains("Работа")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Входящие") && Flatten(message).Contains("Вход") && Flatten(message).Contains("Без проекта") && !Flatten(message).Contains("Работа")),
+            Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
         var saved = await context.ViewStore.GetAsync(TelegramUserId.From(TaskTestContext.TelegramUserIdValue), TaskTestContext.MessageId, CancellationToken.None);
         saved.Value.IsInbox.Should().BeTrue();
         saved.Value.ProjectFilterId.Should().Be("inbox");
@@ -228,10 +228,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(t => t.Contains("X") && !t.Contains("Y")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("X") && !Flatten(message).Contains("Y")),
+            Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -251,10 +251,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(t => t.Contains("Проект «Работа»") && t.Contains("Рабочая") && !t.Contains("Домашняя") && !t.Contains("Чужая")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Проект «Работа»") && Flatten(message).Contains("Рабочая") && !Flatten(message).Contains("Домашняя") && !Flatten(message).Contains("Чужая")),
+            Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
         var saved = await context.ViewStore.GetAsync(TelegramUserId.From(TaskTestContext.TelegramUserIdValue), TaskTestContext.MessageId, CancellationToken.None);
         saved.Value.ProjectFilterId.Should().Be("work");
         saved.Value.ProjectName.Should().Be("Работа");
@@ -276,8 +276,8 @@ public sealed class TasksCommandHandlerTests
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             Arg.Is<string>(t => t.Contains("Выбранный проект недоступен") && t.Contains("/project")),
             Arg.Any<CancellationToken>());
-        await context.Sender.DidNotReceive().SendTextWithKeyboardAsync(
-            Arg.Any<TelegramUserId>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+        await context.Sender.DidNotReceive().SendRichMessageAsync(
+            Arg.Any<TelegramUserId>(), Arg.Any<TelegramRichMessage>(), Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
         context.User.SelectedProjectId.Should().Be("ghost"); // выбор не сбрасывается автоматически
     }
 
@@ -293,10 +293,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextWithKeyboardAsync(
+        await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<string>(t => t.Contains("Новое имя") && t.Contains("X")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Новое имя") && Flatten(message).Contains("X")),
+            Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
         context.User.SelectedProjectId.Should().Be("work");
     }
 
@@ -329,7 +329,26 @@ public sealed class TasksCommandHandlerTests
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             Arg.Is<string>(t => t.Contains("Активных задач нет") && t.Contains("Работа") && !t.Contains("X")),
             Arg.Any<CancellationToken>());
-        await context.Sender.DidNotReceive().SendTextWithKeyboardAsync(
-            Arg.Any<TelegramUserId>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(), Arg.Any<CancellationToken>());
+        await context.Sender.DidNotReceive().SendRichMessageAsync(
+            Arg.Any<TelegramUserId>(), Arg.Any<TelegramRichMessage>(), Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());
+    }
+
+    private static string Flatten(TelegramRichMessage message)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is TelegramRichText text)
+                {
+                    builder.Append(text.Text);
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
     }
 }

@@ -105,6 +105,27 @@ public sealed class StartCommandHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ActiveBinding_MentionsTasksFormatAndOrder()
+    {
+        _bindingRepository
+            .GetByTelegramUserIdAsync(Arg.Any<TelegramUserId>(), Arg.Any<CancellationToken>())
+            .Returns(new TodoistBinding
+            {
+                Id = 1,
+                UserId = 1,
+                DisplayName = "Мой аккаунт",
+                Status = TodoistBindingStatus.Active,
+            });
+
+        await _sut.HandleAsync(CreateContext("/start"), CancellationToken.None);
+
+        await _messageSender.Received(1).SendTextAsync(
+            TelegramUserId.From(42),
+            Arg.Is<string>(text => text.Contains("✅") && text.Contains("новые выше") && text.Contains("приоритет-эмодзи")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task HandleAsync_ReportsInvalidBinding()
     {
         _bindingRepository

@@ -19,10 +19,9 @@ public sealed record TaskListView(
 public sealed record TaskListItem(
     string TaskId,
     string Title,
-    string ProjectName,
     string DueText,
     DateTime? DueSortKey,
-    string PriorityLabel,
+    string PriorityEmoji,
     int PrioritySortKey,
     bool IsCompleted);
 

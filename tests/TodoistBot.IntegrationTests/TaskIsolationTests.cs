@@ -22,8 +22,8 @@ public sealed class TaskIsolationTests : IntegrationTestBase
         await RouteMessageAsync(9501, "/tasks");
         await RouteMessageAsync(9502, "/tasks");
 
-        var messageA = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9501);
-        var messageB = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9502);
+        var messageA = Sender.RichMessages.Last(item => item.UserId.Value == 9501);
+        var messageB = Sender.RichMessages.Last(item => item.UserId.Value == 9502);
         messageA.Text.Should().Contain("Задача A").And.NotContain("Задача B");
         messageB.Text.Should().Contain("Задача B").And.NotContain("Задача A");
 

@@ -1,0 +1,78 @@
+namespace TodoistBot.UnitTests.Tasks;
+
+using FluentAssertions;
+using TodoistBot.Application.Abstractions;
+using TodoistBot.Bot.Messaging;
+
+public sealed class RichMessageHtmlBuilderTests
+{
+    [Fact]
+    public void BuildHtml_RendersParagraphWithInlineCallbackButton()
+    {
+        var message = new TelegramRichMessage(
+            [
+                new TelegramRichParagraph(
+                [
+                    new TelegramRichText("1. 🔴 Купить молоко · Сегодня "),
+                    new TelegramRichAction("✅", "td:tasks:done:abc", TelegramButtonStyle.Link),
+                ]),
+            ],
+            []);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().Contain(
+            "<p>1. 🔴 Купить молоко · Сегодня <tg-button type=\"callback_data\" data=\"td:tasks:done:abc\" style=\"link\">✅</tg-button></p>");
+    }
+
+    [Fact]
+    public void BuildHtml_EscapesUserText()
+    {
+        var message = new TelegramRichMessage(
+            [new TelegramRichParagraph([new TelegramRichText("<b>a&b</b>\nline")])],
+            []);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().Contain("&lt;b&gt;a&amp;b&lt;/b&gt;<br>line");
+        html.Should().NotContain("<b>");
+    }
+
+    [Fact]
+    public void BuildHtml_EscapesAttributeQuotes()
+    {
+        var message = new TelegramRichMessage(
+            [],
+            [new TelegramRichButtonRow([new TelegramRichButton("Выполнить", "td:done:a\"b")])]);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().Contain("data=\"td:done:a&quot;b\"");
+    }
+
+    [Fact]
+    public void BuildHtml_DefaultStyle_OmitsStyleAttribute()
+    {
+        var message = new TelegramRichMessage(
+            [],
+            [new TelegramRichButtonRow([new TelegramRichButton("Показать ещё", "td:tasks:more")])]);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().Contain(
+            "<tg-button-row align=\"center\"><tg-button type=\"callback_data\" data=\"td:tasks:more\">Показать ещё</tg-button></tg-button-row>");
+        html.Should().NotContain("style=");
+    }
+
+    [Fact]
+    public void BuildHtml_DoesNotLeakSecretsOrUrls()
+    {
+        var message = new TelegramRichMessage(
+            [new TelegramRichParagraph([new TelegramRichText("Задача")])],
+            [new TelegramRichButtonRow([new TelegramRichButton("✅", "td:tasks:done:task-1", TelegramButtonStyle.Link)])]);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().NotContain("token").And.NotContain("http").And.NotContain("secret");
+    }
+}

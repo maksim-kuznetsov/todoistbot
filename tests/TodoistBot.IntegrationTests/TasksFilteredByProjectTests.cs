@@ -49,7 +49,7 @@ public sealed class TasksFilteredByProjectTests : IntegrationTestBase
         }
 
         await RouteMessageAsync(9301, "/tasks");
-        var selected = Sender.KeyboardMessages.Last(m => m.UserId.Value == 9301);
+        var selected = Sender.RichMessages.Last(m => m.UserId.Value == 9301);
         selected.Text.Should().Contain("Работа").And.Contain("Рабочая").And.NotContain("Домашняя").And.NotContain("Чужая");
 
         // выбранный проект удалён из Todoist (work пропадает) → ProjectUnavailable, no silent-fallback, выбор не сброшен
@@ -96,7 +96,7 @@ public sealed class TasksFilteredByProjectTests : IntegrationTestBase
 
         await RouteMessageAsync(9302, "/tasks");
 
-        var message = Sender.KeyboardMessages.Last(m => m.UserId.Value == 9302);
+        var message = Sender.RichMessages.Last(m => m.UserId.Value == 9302);
         message.Text.Should().Contain("Вход").And.NotContain("Работа");
     }
 

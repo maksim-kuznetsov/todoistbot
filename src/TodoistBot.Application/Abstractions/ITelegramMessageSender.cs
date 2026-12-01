@@ -41,5 +41,27 @@ public interface ITelegramMessageSender
         IReadOnlyList<IReadOnlyList<TelegramButton>> buttonRows,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Отправить насыщенное сообщение (интерактивные кнопки внутри текста) и вернуть идентификатор
+    /// сообщения. Если транспорт не поддерживает насыщенные сообщения, используется
+    /// <paramref name="fallback"/> (plain-текст + inline-клавиатура).
+    /// </summary>
+    Task<TelegramSentMessage> SendRichMessageAsync(
+        TelegramUserId telegramUserId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Попытаться отредактировать насыщенное сообщение. Ожидаемая ошибка транспорта возвращается
+    /// через <see cref="Result"/>, а не исключением; при неподдержке — <paramref name="fallback"/>.
+    /// </summary>
+    Task<Result> TryEditRichMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken);
+
     Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken);
 }

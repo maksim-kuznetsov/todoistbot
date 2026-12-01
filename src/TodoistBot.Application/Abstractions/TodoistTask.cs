@@ -8,7 +8,8 @@ public sealed record TodoistTask(
     int Priority,
     TodoistDue? Due,
     bool Checked,
-    bool IsDeleted);
+    bool IsDeleted,
+    DateTimeOffset? AddedAt = null);
 
 /// <summary>Срок задачи Todoist.</summary>
 public sealed record TodoistDue(

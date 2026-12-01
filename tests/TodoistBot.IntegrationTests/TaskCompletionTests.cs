@@ -18,13 +18,13 @@ public sealed class TaskCompletionTests : IntegrationTestBase
             .RespondWith(Response.Create().WithStatusCode(204));
 
         await RouteMessageAsync(9301, "/tasks");
-        var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9301);
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9301);
         var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "Выполнить 1");
 
         await RouteCallbackAsync(9301, complete.CallbackData, message.MessageId);
 
         WireMock.LogEntries.Count(entry => entry.RequestMessage?.Path == "/api/v1/tasks/task-1/close").Should().Be(1);
-        Sender.Edits.Last(item => item.UserId.Value == 9301).Text.Should().Contain("✅ 1. Задача 01");
+        Sender.RichEdits.Last(item => item.UserId.Value == 9301).Text.Should().Contain("✔ 1. ⚪ Задача 01");
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("Задача выполнена"));
 
         await RouteCallbackAsync(9301, complete.CallbackData, message.MessageId);
@@ -44,12 +44,12 @@ public sealed class TaskCompletionTests : IntegrationTestBase
             .RespondWith(Response.Create().WithStatusCode(404));
 
         await RouteMessageAsync(9302, "/tasks");
-        var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9302);
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9302);
         var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "Выполнить 1");
 
         await RouteCallbackAsync(9302, complete.CallbackData, message.MessageId);
 
-        Sender.Edits.Last(item => item.UserId.Value == 9302).Text.Should().Contain("✅ 1. Задача 01");
+        Sender.RichEdits.Last(item => item.UserId.Value == 9302).Text.Should().Contain("✔ 1. ⚪ Задача 01");
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("уже выполнена или удалена"));
     }
 
@@ -61,7 +61,7 @@ public sealed class TaskCompletionTests : IntegrationTestBase
         ConfigureTasks();
 
         await RouteMessageAsync(9303, "/tasks");
-        var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9303);
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9303);
 
         await RouteCallbackAsync(9303, "td:tasks:done:foreign-task", message.MessageId);
 

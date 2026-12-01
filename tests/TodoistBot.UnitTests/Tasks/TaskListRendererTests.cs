@@ -1,5 +1,6 @@
 namespace TodoistBot.UnitTests.Tasks;
 
+using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using TodoistBot.Application.Abstractions;
@@ -21,35 +22,62 @@ public sealed class TaskListRendererTests
             TaskTestContext.Task("earlier", "Раньше", priority: 1, due: new TodoistDue("2026-12-12", null, false)),
         };
 
-        var items = _renderer.MapAndSort(tasks, new Dictionary<string, string>());
+        var items = _renderer.MapAndSort(tasks);
 
         items.Select(item => item.TaskId)
             .Should().ContainInOrder("earlier", "later", "no-due-1", "no-due-2");
     }
 
     [Fact]
-    public void MapAndSort_MapsPriorityToP1P4AndProjectFallback()
+    public void MapAndSort_OrdersDueAboveUndated_ThenNewestFirst()
+    {
+        var older = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var newer = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var tasks = new[]
+        {
+            TaskTestContext.Task("no-due-old", "Старая", addedAt: older),
+            TaskTestContext.Task("due-late", "Позже", due: new TodoistDue("2026-12-20", null, false)),
+            TaskTestContext.Task("no-due-new", "Новая", addedAt: newer),
+            TaskTestContext.Task("due-soon", "Скоро", due: new TodoistDue("2026-12-05", null, false)),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Select(item => item.TaskId)
+            .Should().ContainInOrder("due-soon", "due-late", "no-due-new", "no-due-old");
+    }
+
+    [Fact]
+    public void MapAndSort_TaskWithoutAddedAt_GoesLastInUndatedGroup()
     {
         var tasks = new[]
         {
-            TaskTestContext.Task("p4", "Обычная", priority: 1, projectId: "inbox"),
-            TaskTestContext.Task("p1", "Срочная", priority: 4, projectId: "work"),
-            TaskTestContext.Task("none", "Без проекта", priority: 2),
+            TaskTestContext.Task("unknown", "Без даты"),
+            TaskTestContext.Task("dated", "С датой", addedAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero)),
         };
 
-        var items = _renderer.MapAndSort(
-            tasks,
-            new Dictionary<string, string>
-            {
-                ["inbox"] = "Входящие",
-                ["work"] = "Работа",
-            });
+        var items = _renderer.MapAndSort(tasks);
 
-        items.Single(item => item.TaskId == "p1").PriorityLabel.Should().Be("P1");
-        items.Single(item => item.TaskId == "p4").PriorityLabel.Should().Be("P4");
-        items.Single(item => item.TaskId == "p1").ProjectName.Should().Be("Работа");
-        items.Single(item => item.TaskId == "p4").ProjectName.Should().Be("Входящие");
-        items.Single(item => item.TaskId == "none").ProjectName.Should().Be("Входящие");
+        items.Select(item => item.TaskId).Should().ContainInOrder("dated", "unknown");
+    }
+
+    [Fact]
+    public void MapAndSort_MapsPriorityToEmoji()
+    {
+        var tasks = new[]
+        {
+            TaskTestContext.Task("p4", "Обычная", priority: 1),
+            TaskTestContext.Task("p1", "Срочная", priority: 4),
+            TaskTestContext.Task("p2", "Высокая", priority: 3),
+            TaskTestContext.Task("p3", "Средняя", priority: 2),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Single(item => item.TaskId == "p1").PriorityEmoji.Should().Be("🔴");
+        items.Single(item => item.TaskId == "p2").PriorityEmoji.Should().Be("🟠");
+        items.Single(item => item.TaskId == "p3").PriorityEmoji.Should().Be("🔵");
+        items.Single(item => item.TaskId == "p4").PriorityEmoji.Should().Be("⚪");
     }
 
     [Fact]
@@ -63,7 +91,7 @@ public sealed class TaskListRendererTests
             TaskTestContext.Task("none", "Без срока"),
         };
 
-        var items = _renderer.MapAndSort(tasks, new Dictionary<string, string>());
+        var items = _renderer.MapAndSort(tasks);
 
         items.Single(item => item.TaskId == "all-day").DueText.Should().Be("12.12.2026");
         items.Single(item => item.TaskId == "floating").DueText.Should().Be("12.12.2026 10:30");
@@ -79,10 +107,11 @@ public sealed class TaskListRendererTests
             .ToList();
         var rendered = _renderer.Render(View(items));
 
-        rendered.Text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10").And.Contain("10. Задача 10");
-        rendered.Text.Should().NotContain("11. Задача 11");
-        rendered.ButtonRows.SelectMany(row => row).Should().Contain(button => button.Text == "Показать ещё");
-        rendered.ButtonRows.SelectMany(row => row).Count(button => button.Text.StartsWith("Выполнить")).Should().Be(10);
+        var text = Flatten(rendered.Message);
+        text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10").And.Contain("10. ⚪ Задача 10");
+        text.Should().NotContain("11. ⚪ Задача 11");
+        Buttons(rendered.Message).Should().Contain(button => button.Label == "Показать ещё");
+        Actions(rendered.Message).Should().HaveCount(10);
     }
 
     [Fact]
@@ -93,14 +122,13 @@ public sealed class TaskListRendererTests
             .ToList();
         var rendered = _renderer.Render(View(items, pageIndex: 1));
 
-        rendered.Text.Should().Contain("Показаны 11–12").And.Contain("11. Задача 11");
-        rendered.ButtonRows.SelectMany(row => row).Should().NotContain(button => button.Text == "Показать ещё");
-        rendered.ButtonRows.SelectMany(row => row).Select(button => button.Text)
-            .Should().ContainInOrder("Выполнить 11", "Выполнить 12");
+        Flatten(rendered.Message).Should().Contain("Показаны 11–12").And.Contain("11. ⚪ Задача 11");
+        Buttons(rendered.Message).Should().NotContain(button => button.Label == "Показать ещё");
+        Actions(rendered.Message).Should().HaveCount(2);
     }
 
     [Fact]
-    public void Render_CompletedItem_HasCheckmarkAndNoButton()
+    public void Render_CompletedItem_HasMarkAndNoAction()
     {
         var items = new List<TaskListItem>
         {
@@ -110,12 +138,44 @@ public sealed class TaskListRendererTests
 
         var rendered = _renderer.Render(View(items));
 
-        rendered.Text.Should().Contain("✅ 1. Первая");
-        rendered.ButtonRows.SelectMany(row => row).Should().OnlyContain(button => !button.CallbackData.Contains("task-1"));
+        Flatten(rendered.Message).Should().Contain("✔").And.Contain("(выполнено)");
+        Actions(rendered.Message).Should().OnlyContain(action => !action.CallbackData.Contains("task-1"));
     }
 
     [Fact]
-    public void Render_LongTitleAndProject_AreTruncated()
+    public void Render_PriorityEmojiStandsBeforeTitle()
+    {
+        var items = new List<TaskListItem> { TaskTestContext.Item("task-1", "Купить молоко", prioritySortKey: 1) };
+
+        var rendered = _renderer.Render(View(items));
+
+        Flatten(rendered.Message).Should().Contain("1. 🔴 Купить молоко");
+    }
+
+    [Fact]
+    public void Render_RowDoesNotContainProjectName()
+    {
+        var view = new TaskListView(
+            1,
+            "acc",
+            5,
+            0,
+            DateTimeOffset.UtcNow,
+            new[] { TaskTestContext.Item("1", "A") },
+            "work",
+            "Работа",
+            false);
+
+        var text = Flatten(_renderer.Render(view).Message);
+
+        text.Should().Contain("Проект «Работа».");
+        text.Should().Contain("1. ⚪ A · Без срока");
+        // Проект встречается только в заголовке, в строке задачи его нет.
+        text.Split("Работа").Length.Should().Be(2);
+    }
+
+    [Fact]
+    public void Render_LongTitle_IsTruncated()
     {
         var items = new List<TaskListItem>
         {
@@ -123,8 +183,7 @@ public sealed class TaskListRendererTests
         };
         var rendered = _renderer.Render(View(items));
 
-        rendered.Text.Should().Contain("…");
-        rendered.Text.Length.Should().BeLessThanOrEqualTo(4096);
+        Flatten(rendered.Message).Should().Contain("…");
     }
 
     [Fact]
@@ -135,7 +194,7 @@ public sealed class TaskListRendererTests
             TaskTestContext.Item("task-1", "   "),
         };
 
-        _renderer.Render(View(items)).Text.Should().Contain("(без названия)");
+        Flatten(_renderer.Render(View(items)).Message).Should().Contain("(без названия)");
     }
 
     [Fact]
@@ -147,18 +206,8 @@ public sealed class TaskListRendererTests
 
         var rendered = _renderer.Render(View(items));
 
-        rendered.ButtonRows.SelectMany(row => row)
-            .Should().OnlyContain(button => button.CallbackData.Length <= 64);
+        Actions(rendered.Message).Should().OnlyContain(action => action.CallbackData.Length <= 64);
     }
-
-    private static TaskListView View(IReadOnlyList<TaskListItem> items, int pageIndex = 0)
-        => new(
-            TaskTestContext.TelegramUserIdValue,
-            "todoist-account",
-            TaskTestContext.MessageId,
-            pageIndex,
-            DateTimeOffset.UtcNow,
-            items);
 
     // Фича 005: заголовок показывает проект; счётчики по отфильтрованному набору.
     [Fact]
@@ -171,10 +220,10 @@ public sealed class TaskListRendererTests
         };
         var view = new TaskListView(1, "acc", 5, 0, DateTimeOffset.UtcNow, items, "work", "Работа", false);
 
-        var rendered = _renderer.Render(view);
+        var text = Flatten(_renderer.Render(view).Message);
 
-        rendered.Text.Should().StartWith("Проект «Работа».");
-        rendered.Text.Should().Contain("Задачи: 2").And.Contain("Показаны 1–2");
+        text.Should().StartWith("Проект «Работа».");
+        text.Should().Contain("Задачи: 2").And.Contain("Показаны 1–2");
     }
 
     [Fact]
@@ -182,8 +231,40 @@ public sealed class TaskListRendererTests
     {
         var view = new TaskListView(1, "acc", 5, 0, DateTimeOffset.UtcNow, new[] { TaskTestContext.Item("1", "A") }, "inbox", "Входящие", true);
 
-        var rendered = _renderer.Render(view);
-
-        rendered.Text.Should().Contain("Проект «Входящие».");
+        Flatten(_renderer.Render(view).Message).Should().Contain("Проект «Входящие».");
     }
+
+    private static string Flatten(TelegramRichMessage message)
+    {
+        var builder = new StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is TelegramRichText text)
+                {
+                    builder.Append(text.Text);
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
+
+    private static IReadOnlyList<TelegramRichAction> Actions(TelegramRichMessage message)
+        => message.Paragraphs.SelectMany(paragraph => paragraph.Inlines).OfType<TelegramRichAction>().ToList();
+
+    private static IReadOnlyList<TelegramRichButton> Buttons(TelegramRichMessage message)
+        => message.ButtonRows.SelectMany(row => row.Buttons).ToList();
+
+    private static TaskListView View(IReadOnlyList<TaskListItem> items, int pageIndex = 0)
+        => new(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            pageIndex,
+            DateTimeOffset.UtcNow,
+            items);
 }

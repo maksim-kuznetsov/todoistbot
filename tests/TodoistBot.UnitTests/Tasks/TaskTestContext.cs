@@ -58,6 +58,19 @@ internal sealed class TaskTestContext
                 Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
                 Arg.Any<CancellationToken>())
             .Returns(Result.Success());
+        Sender.SendRichMessageAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<TelegramRichMessage>(),
+                Arg.Any<TelegramRichFallback>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new TelegramSentMessage(MessageId));
+        Sender.TryEditRichMessageAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<int>(),
+                Arg.Any<TelegramRichMessage>(),
+                Arg.Any<TelegramRichFallback>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
 
         TokenManager = new TodoistTokenManager(
             BindingRepository,
@@ -180,8 +193,9 @@ internal sealed class TaskTestContext
         string? projectId = null,
         int priority = 1,
         TodoistDue? due = null,
-        bool checkedValue = false)
-        => new(id, content, projectId, priority, due, checkedValue, IsDeleted: false);
+        bool checkedValue = false,
+        DateTimeOffset? addedAt = null)
+        => new(id, content, projectId, priority, due, checkedValue, IsDeleted: false, AddedAt: addedAt);
 
     public static TaskListItem Item(
         string id,
@@ -192,12 +206,19 @@ internal sealed class TaskTestContext
         => new(
             id,
             title,
-            "Входящие",
             dueSortKey is null ? "Без срока" : "01.12.2026",
             dueSortKey,
-            $"P{prioritySortKey}",
+            PriorityEmojiFor(prioritySortKey),
             prioritySortKey,
             isCompleted);
+
+    public static string PriorityEmojiFor(int prioritySortKey) => prioritySortKey switch
+    {
+        1 => "🔴",
+        2 => "🟠",
+        3 => "🔵",
+        _ => "⚪",
+    };
 
     private static TodoistBinding CreateBinding(bool active, DateTimeOffset now)
         => new()

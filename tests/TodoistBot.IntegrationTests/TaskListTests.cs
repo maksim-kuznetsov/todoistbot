@@ -18,7 +18,7 @@ public sealed class TaskListTests : IntegrationTestBase
 
         await RouteMessageAsync(9201, "/tasks");
 
-        var first = Sender.KeyboardMessages.Last(message => message.UserId.Value == 9201);
+        var first = Sender.RichMessages.Last(message => message.UserId.Value == 9201);
         first.Text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10");
         first.ButtonRows.SelectMany(row => row)
             .Should().Contain(button => button.Text == "Показать ещё");
@@ -27,8 +27,8 @@ public sealed class TaskListTests : IntegrationTestBase
             .Single(button => button.Text == "Показать ещё");
         await RouteCallbackAsync(9201, more.CallbackData, first.MessageId);
 
-        var edit = Sender.Edits.Last(message => message.UserId.Value == 9201);
-        edit.Text.Should().Contain("Показаны 11–12").And.Contain("11. Задача 11");
+        var edit = Sender.RichEdits.Last(message => message.UserId.Value == 9201);
+        edit.Text.Should().Contain("Показаны 11–12").And.Contain("11. ⚪ Задача 11");
         edit.ButtonRows.SelectMany(row => row)
             .Should().NotContain(button => button.Text == "Показать ещё");
     }
@@ -45,7 +45,7 @@ public sealed class TaskListTests : IntegrationTestBase
 
         Sender.Messages.Should().Contain(message =>
             message.UserId.Value == 9202 && message.Text.Contains("Активных задач нет"));
-        Sender.KeyboardMessages.Should().NotContain(message => message.UserId.Value == 9202);
+        Sender.RichMessages.Should().NotContain(message => message.UserId.Value == 9202);
     }
 
     [IntegrationFact]
@@ -70,9 +70,9 @@ public sealed class TaskListTests : IntegrationTestBase
 
         await RouteMessageAsync(9203, "/tasks");
 
-        var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9203);
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9203);
         // Фича 005: без выбора показываются только задачи «Входящих»; задачи проекта «Работа» не показаны.
-        message.Text.Should().Contain("Входящие").And.Contain("P1").And.Contain("12.12.2026").And.NotContain("Отчёт");
+        message.Text.Should().Contain("Входящие").And.Contain("🔴").And.Contain("12.12.2026").And.NotContain("Отчёт");
     }
 
     private void ConfigureTasks(int count)

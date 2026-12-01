@@ -26,11 +26,11 @@ public sealed class CompleteTaskCallbackHandlerTests
             CancellationToken.None);
 
         await context.ApiClient.Received(1).CloseTaskAsync("access", "task-1", Arg.Any<CancellationToken>());
-        await context.Sender.Received(1).TryEditTextWithKeyboardAsync(
+        await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<string>(text => text.Contains("✅ 1. Первая")),
-            Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("✔") && Flatten(message).Contains("Первая") && Flatten(message).Contains("(выполнено)")),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
@@ -182,11 +182,11 @@ public sealed class CompleteTaskCallbackHandlerTests
             .CloseTaskAsync("access", "task-1", Arg.Any<CancellationToken>())
             .Returns(Result.Success());
         context.Sender
-            .TryEditTextWithKeyboardAsync(
+            .TryEditRichMessageAsync(
                 Arg.Any<TelegramUserId>(),
                 Arg.Any<int>(),
-                Arg.Any<string>(),
-                Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+                Arg.Any<TelegramRichMessage>(),
+                Arg.Any<TelegramRichFallback>(),
                 Arg.Any<CancellationToken>())
             .Returns(Result.Failure(new Error("telegram.edit_failed", "Не удалось обновить сообщение.")));
 
@@ -261,4 +261,24 @@ public sealed class CompleteTaskCallbackHandlerTests
             context.TimeProvider.GetUtcNow(),
             items);
         await context.ViewStore.SaveAsync(view, CancellationToken.None);
-    }}
+    }
+
+    private static string Flatten(TelegramRichMessage message)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is TelegramRichText text)
+                {
+                    builder.Append(text.Text);
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
+}

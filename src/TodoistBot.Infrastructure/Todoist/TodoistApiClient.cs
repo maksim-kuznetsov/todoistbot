@@ -468,7 +468,8 @@ public sealed class TodoistApiClient : ITodoistApiClient
             Math.Clamp(dto.Priority ?? 1, 1, 4),
             due,
             dto.Checked,
-            dto.IsDeleted);
+            dto.IsDeleted,
+            dto.AddedAt);
     }
 
     private sealed class PaginatedDto<T>
@@ -507,6 +508,9 @@ public sealed class TodoistApiClient : ITodoistApiClient
 
         [JsonPropertyName("is_deleted")]
         public bool IsDeleted { get; init; }
+
+        [JsonPropertyName("added_at")]
+        public DateTimeOffset? AddedAt { get; init; }
 
         [JsonPropertyName("due")]
         public DueDto? Due { get; init; }

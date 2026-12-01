@@ -96,11 +96,11 @@ public sealed class TasksPageCallbackHandler
         var nextView = view with { PageIndex = nextPage };
         var rendered = _renderer.Render(nextView);
         var edited = await _messageSender
-            .TryEditTextWithKeyboardAsync(
+            .TryEditRichMessageAsync(
                 profile.TelegramUserId,
                 (int)messageId,
-                rendered.Text,
-                rendered.ButtonRows,
+                rendered.Message,
+                rendered.Fallback,
                 cancellationToken)
             .ConfigureAwait(false);
 

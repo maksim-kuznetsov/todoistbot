@@ -98,10 +98,10 @@ public sealed class TasksCommandHandler : ICommandHandler
             execution.Value.Value.IsInbox);
         var rendered = _renderer.Render(draftView);
         var sent = await _messageSender
-            .SendTextWithKeyboardAsync(
+            .SendRichMessageAsync(
                 context.TelegramUserId,
-                rendered.Text,
-                rendered.ButtonRows,
+                rendered.Message,
+                rendered.Fallback,
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -113,12 +113,19 @@ public sealed class TasksCommandHandler : ICommandHandler
             _logger.LogWarning(
                 "Не удалось сохранить снимок списка TelegramUserId={TelegramUserId}",
                 context.TelegramUserId);
+
+            var noteText = rendered.Fallback.Text + "\n\n" + TasksMessages.ViewUnavailable;
+            var noteMessage = new TelegramRichMessage(
+                [.. rendered.Message.Paragraphs, new TelegramRichParagraph([new TelegramRichText(TasksMessages.ViewUnavailable)])],
+                Array.Empty<TelegramRichButtonRow>());
+            var noteFallback = new TelegramRichFallback(noteText, Array.Empty<IReadOnlyList<TelegramButton>>());
+
             await _messageSender
-                .TryEditTextWithKeyboardAsync(
+                .TryEditRichMessageAsync(
                     context.TelegramUserId,
                     sent.MessageId,
-                    rendered.Text + "\n\n" + TasksMessages.ViewUnavailable,
-                    Array.Empty<IReadOnlyList<TelegramButton>>(),
+                    noteMessage,
+                    noteFallback,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -201,14 +208,6 @@ public sealed class TasksCommandHandler : ICommandHandler
             isInbox = match.IsInbox;
         }
 
-        var projectNames = projectsList
-            .Where(project => !string.IsNullOrWhiteSpace(project.Id))
-            .GroupBy(project => project.Id, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => group.First().IsInbox ? ProjectMessages.InboxName : group.First().Name,
-                StringComparer.Ordinal);
-
         // Фильтрация по эффективному проекту ДО сортировки; не расширяет доступ; не показывает частичное.
         var filtered = TaskProjectFilter.FilterByProject(
             tasks.Value,
@@ -216,7 +215,7 @@ public sealed class TasksCommandHandler : ICommandHandler
             isInbox ? null : effectiveProjectId,
             inboxId);
 
-        var items = _renderer.MapAndSort(filtered, projectNames);
+        var items = _renderer.MapAndSort(filtered);
 
         return Result.Success(new TaskListData(
             items,

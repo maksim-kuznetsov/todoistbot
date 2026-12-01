@@ -2,6 +2,8 @@ namespace TodoistBot.Bot.Messaging;
 
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
+using Telegram.Bot.Requests;
+using Telegram.Bot.Types;
 using Telegram.Bot.Types.ReplyMarkups;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Tasks.Common;
@@ -104,6 +106,72 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
         catch (ApiRequestException)
         {
             return Result.Failure(new Error("telegram.edit_failed", TaskMessages.EditFailed));
+        }
+    }
+
+    public async Task<TelegramSentMessage> SendRichMessageAsync(
+        TelegramUserId telegramUserId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var request = new SendRichMessageRequest
+            {
+                ChatId = telegramUserId.Value,
+                RichMessage = new InputRichMessage { Html = RichMessageHtmlBuilder.BuildHtml(message) },
+            };
+
+            var sent = await _botClient
+                .SendRequest(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new TelegramSentMessage(sent.MessageId);
+        }
+        catch (ApiRequestException)
+        {
+            // Клиент не поддерживает насыщенные сообщения — деградация к plain-тексту с клавиатурой.
+            return await SendTextWithKeyboardAsync(
+                    telegramUserId,
+                    fallback.Text,
+                    fallback.ButtonRows,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    public async Task<Result> TryEditRichMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var request = new EditMessageTextRequest
+            {
+                ChatId = telegramUserId.Value,
+                MessageId = messageId,
+                RichMessage = new InputRichMessage { Html = RichMessageHtmlBuilder.BuildHtml(message) },
+            };
+
+            await _botClient
+                .SendRequest(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            return Result.Success();
+        }
+        catch (ApiRequestException)
+        {
+            return await TryEditTextWithKeyboardAsync(
+                    telegramUserId,
+                    messageId,
+                    fallback.Text,
+                    fallback.ButtonRows,
+                    cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 

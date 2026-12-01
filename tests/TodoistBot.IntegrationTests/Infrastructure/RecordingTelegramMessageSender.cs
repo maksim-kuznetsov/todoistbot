@@ -1,16 +1,19 @@
 namespace TodoistBot.IntegrationTests.Infrastructure;
 
 using System.Collections.Concurrent;
+using System.Text;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
-/// <summary>Тестовый отправитель сообщений: запоминает тексты, клавиатуры и редактирования.</summary>
+/// <summary>Тестовый отправитель сообщений: запоминает тексты, клавиатуры, насыщенные сообщения и редактирования.</summary>
 public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
 {
     private readonly ConcurrentQueue<(TelegramUserId UserId, string Text)> _messages = new();
     private readonly ConcurrentQueue<SentKeyboardMessage> _keyboardMessages = new();
     private readonly ConcurrentQueue<EditedMessage> _edits = new();
+    private readonly ConcurrentQueue<SentRichMessage> _richMessages = new();
+    private readonly ConcurrentQueue<EditedRichMessage> _richEdits = new();
     private readonly ConcurrentQueue<(string CallbackId, string Text)> _answers = new();
     private int _nextMessageId;
 
@@ -19,6 +22,10 @@ public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
     public IReadOnlyCollection<SentKeyboardMessage> KeyboardMessages => _keyboardMessages.ToArray();
 
     public IReadOnlyCollection<EditedMessage> Edits => _edits.ToArray();
+
+    public IReadOnlyCollection<SentRichMessage> RichMessages => _richMessages.ToArray();
+
+    public IReadOnlyCollection<EditedRichMessage> RichEdits => _richEdits.ToArray();
 
     public IReadOnlyCollection<(string CallbackId, string Text)> Answers => _answers.ToArray();
 
@@ -81,6 +88,30 @@ public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
             : Result.Success());
     }
 
+    public Task<TelegramSentMessage> SendRichMessageAsync(
+        TelegramUserId telegramUserId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken)
+    {
+        var messageId = NextMessageId();
+        _richMessages.Enqueue(new SentRichMessage(telegramUserId, messageId, message, fallback));
+        return Task.FromResult(new TelegramSentMessage(messageId));
+    }
+
+    public Task<Result> TryEditRichMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        TelegramRichMessage message,
+        TelegramRichFallback fallback,
+        CancellationToken cancellationToken)
+    {
+        _richEdits.Enqueue(new EditedRichMessage(telegramUserId, messageId, message, fallback));
+        return Task.FromResult(FailEdits
+            ? Result.Failure(new Error("telegram.edit_failed", "Не удалось обновить сообщение."))
+            : Result.Success());
+    }
+
     public Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken)
     {
         _answers.Enqueue((callbackId, text));
@@ -101,3 +132,47 @@ public sealed record EditedMessage(
     int MessageId,
     string Text,
     IReadOnlyList<IReadOnlyList<TelegramButton>> ButtonRows);
+
+public sealed record SentRichMessage(
+    TelegramUserId UserId,
+    int MessageId,
+    TelegramRichMessage Message,
+    TelegramRichFallback Fallback)
+{
+    public string Text => RichMessageText.Flatten(Message);
+
+    public IReadOnlyList<IReadOnlyList<TelegramButton>> ButtonRows => Fallback.ButtonRows;
+}
+
+public sealed record EditedRichMessage(
+    TelegramUserId UserId,
+    int MessageId,
+    TelegramRichMessage Message,
+    TelegramRichFallback Fallback)
+{
+    public string Text => RichMessageText.Flatten(Message);
+
+    public IReadOnlyList<IReadOnlyList<TelegramButton>> ButtonRows => Fallback.ButtonRows;
+}
+
+internal static class RichMessageText
+{
+    public static string Flatten(TelegramRichMessage message)
+    {
+        var builder = new StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is TelegramRichText text)
+                {
+                    builder.Append(text.Text);
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
+}
