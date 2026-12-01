@@ -14,7 +14,7 @@ public sealed class TasksPageCallbackHandlerTests
     public async Task More_ShowsNextPageAndSavesIndex()
     {
         var context = new TaskTestContext();
-        await SeedViewAsync(context, 12, pageIndex: 0);
+        await SeedViewAsync(context, 25, pageIndex: 0);
 
         await context.PageHandler.HandleAsync(
             context.Profile(),
@@ -24,7 +24,7 @@ public sealed class TasksPageCallbackHandlerTests
         await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 11–12") && Flatten(message).Contains("Задача 11")),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 21–25") && Flatten(message).Contains("Задача 21")),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         var view = await context.ViewStore.GetAsync(
@@ -99,7 +99,7 @@ public sealed class TasksPageCallbackHandlerTests
     public async Task More_WhenEditFails_ReportsFailureAndKeepsPage()
     {
         var context = new TaskTestContext();
-        await SeedViewAsync(context, 12, pageIndex: 0);
+        await SeedViewAsync(context, 25, pageIndex: 0);
         context.Sender
             .TryEditRichMessageAsync(
                 Arg.Any<TelegramUserId>(),

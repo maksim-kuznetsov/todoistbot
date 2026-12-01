@@ -44,7 +44,7 @@ public sealed class HelpCommandHandlerTests
 
         await _messageSender.Received(1).SendTextAsync(
             Arg.Any<TelegramUserId>(),
-            Arg.Is<string>(text => text.Contains("⬜") && text.Contains("жирн") && text.Contains("новые выше")),
+            Arg.Is<string>(text => text.Contains("⬜") && text.Contains("жирн") && text.Contains("новые выше") && text.Contains("отступ")),
             Arg.Any<CancellationToken>());
     }
 

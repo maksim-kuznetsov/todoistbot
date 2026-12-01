@@ -100,29 +100,29 @@ public sealed class TaskListRendererTests
     }
 
     [Fact]
-    public void Render_FirstPage_ShowsTenItemsAndMoreButton()
+    public void Render_FirstPage_ShowsPageSizeItemsAndMoreButton()
     {
-        var items = Enumerable.Range(1, 12)
+        var items = Enumerable.Range(1, 22)
             .Select(index => TaskTestContext.Item($"task-{index}", $"Задача {index}", prioritySortKey: 4))
             .ToList();
         var rendered = _renderer.Render(View(items));
 
         var text = Flatten(rendered.Message);
-        text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10").And.Contain("Задача 10");
-        text.Should().NotContain("Задача 11");
+        text.Should().Contain("Задачи: 22").And.Contain("Показаны 1–20").And.Contain("Задача 20");
+        text.Should().NotContain("Задача 21");
         Buttons(rendered.Message).Should().Contain(button => button.Label == "Показать ещё");
-        Actions(rendered.Message).Should().HaveCount(10);
+        Actions(rendered.Message).Should().HaveCount(20);
     }
 
     [Fact]
     public void Render_LastPage_HasNoMoreButtonAndKeepsOrder()
     {
-        var items = Enumerable.Range(1, 12)
+        var items = Enumerable.Range(1, 22)
             .Select(index => TaskTestContext.Item($"task-{index}", $"Задача {index}", prioritySortKey: 4))
             .ToList();
         var rendered = _renderer.Render(View(items, pageIndex: 1));
 
-        Flatten(rendered.Message).Should().Contain("Показаны 11–12").And.Contain("Задача 11");
+        Flatten(rendered.Message).Should().Contain("Показаны 21–22").And.Contain("Задача 21");
         Buttons(rendered.Message).Should().NotContain(button => button.Label == "Показать ещё");
         Actions(rendered.Message).Should().HaveCount(2);
     }
@@ -245,6 +245,130 @@ public sealed class TaskListRendererTests
         var view = new TaskListView(1, "acc", 5, 0, DateTimeOffset.UtcNow, new[] { TaskTestContext.Item("1", "A") }, "inbox", "Входящие", true);
 
         Flatten(_renderer.Render(view).Message).Should().Contain("Проект «Входящие».");
+    }
+
+    // ===== Фича 008: дерево вложенных задач и отступ =====
+
+    [Fact]
+    public void MapAndSort_PlacesSubtasksUnderParentWithGreaterDepth()
+    {
+        var tasks = new[]
+        {
+            TaskTestContext.Task("parent", "Родитель"),
+            TaskTestContext.Task("child-a", "Дочерняя A", parentId: "parent"),
+            TaskTestContext.Task("child-b", "Дочерняя B", parentId: "parent"),
+            TaskTestContext.Task("root-2", "Второй корень"),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Single(item => item.TaskId == "parent").Depth.Should().Be(0);
+        items.Single(item => item.TaskId == "root-2").Depth.Should().Be(0);
+        items.Single(item => item.TaskId == "child-a").Depth.Should().Be(1);
+        items.Single(item => item.TaskId == "child-b").Depth.Should().Be(1);
+        items.Select(item => item.TaskId).Should().ContainInOrder("parent", "child-a", "child-b");
+    }
+
+    [Fact]
+    public void MapAndSort_SupportsMultipleNestingLevels()
+    {
+        var tasks = new[]
+        {
+            TaskTestContext.Task("grand", "Дедушка"),
+            TaskTestContext.Task("parent", "Родитель", parentId: "grand"),
+            TaskTestContext.Task("child", "Ребёнок", parentId: "parent"),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Single(item => item.TaskId == "grand").Depth.Should().Be(0);
+        items.Single(item => item.TaskId == "parent").Depth.Should().Be(1);
+        items.Single(item => item.TaskId == "child").Depth.Should().Be(2);
+        items.Select(item => item.TaskId).Should().ContainInOrder("grand", "parent", "child");
+    }
+
+    [Fact]
+    public void MapAndSort_TaskWithMissingParent_BecomesRoot()
+    {
+        var items = _renderer.MapAndSort([TaskTestContext.Task("child", "Сирота", parentId: "missing")]);
+
+        items.Should().ContainSingle();
+        items[0].Depth.Should().Be(0);
+    }
+
+    [Fact]
+    public void MapAndSort_CycleAndSelfParent_DoNotHangOrLoseTasks()
+    {
+        var tasks = new[]
+        {
+            TaskTestContext.Task("a", "A", parentId: "b"),
+            TaskTestContext.Task("b", "B", parentId: "a"),
+            TaskTestContext.Task("c", "C", parentId: "c"),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Select(item => item.TaskId).Should().BeEquivalentTo(new[] { "a", "b", "c" });
+        items.Should().OnlyContain(item => item.Depth >= 0);
+    }
+
+    [Fact]
+    public void MapAndSort_OrdersSiblingsByExistingRules()
+    {
+        var tasks = new[]
+        {
+            TaskTestContext.Task("parent", "Родитель"),
+            TaskTestContext.Task("child-late", "Позже", parentId: "parent", due: new TodoistDue("2026-12-13", null, false)),
+            TaskTestContext.Task("child-soon", "Раньше", parentId: "parent", due: new TodoistDue("2026-12-05", null, false)),
+        };
+
+        var items = _renderer.MapAndSort(tasks);
+
+        items.Select(item => item.TaskId).Should().ContainInOrder("parent", "child-soon", "child-late");
+    }
+
+    [Fact]
+    public void Render_IndentsSubtasksAndNotRoots()
+    {
+        var items = new List<TaskListItem>
+        {
+            TaskTestContext.Item("root", "Корень"),
+            TaskTestContext.Item("child", "Ребёнок", depth: 1),
+        };
+
+        var rendered = _renderer.Render(View(items));
+        var lines = Flatten(rendered.Message).Split('\n');
+
+        lines.Single(line => line.Contains("Ребёнок")).Should().StartWith("\u00A0\u00A0");
+        lines.Single(line => line.Contains("Корень")).Should().NotContain("\u00A0");
+        rendered.Fallback.Text.Should().Contain("\u00A0\u00A0⬜ Ребёнок");
+    }
+
+    [Fact]
+    public void Render_DeepDepth_IndentIsCappedButTaskKept()
+    {
+        var renderer = new TaskListRenderer(Options.Create(new TaskManagementOptions { MaxIndentDepth = 3, TreeIndentSize = 2 }));
+        var items = new List<TaskListItem> { TaskTestContext.Item("deep", "Глубоко", depth: 10) };
+
+        var text = Flatten(renderer.Render(View(items)).Message);
+
+        text.Should().Contain("Глубоко");
+        text.Should().Contain(new string('\u00A0', 6)); // min(10, 3) * 2
+        text.Should().NotContain(new string('\u00A0', 8));
+    }
+
+    [Fact]
+    public void Render_LongNestedTitle_TruncatesAndKeepsIndent()
+    {
+        var items = new List<TaskListItem>
+        {
+            TaskTestContext.Item("deep", new string('а', 300), depth: 2),
+        };
+
+        var text = Flatten(_renderer.Render(View(items)).Message);
+
+        text.Should().Contain("…");
+        text.Should().Contain(new string('\u00A0', 4)); // depth 2 * TreeIndentSize 2
     }
 
     private static string Flatten(TelegramRichMessage message)

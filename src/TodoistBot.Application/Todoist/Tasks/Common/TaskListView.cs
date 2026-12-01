@@ -23,7 +23,8 @@ public sealed record TaskListItem(
     DateTime? DueSortKey,
     bool IsBold,
     int PrioritySortKey,
-    bool IsCompleted);
+    bool IsCompleted,
+    int Depth = 0);
 
 /// <summary>Порт краткоживущего хранилища снимков списка.</summary>
 public interface ITaskListViewStore

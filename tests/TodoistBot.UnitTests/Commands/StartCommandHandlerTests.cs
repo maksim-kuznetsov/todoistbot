@@ -121,7 +121,7 @@ public sealed class StartCommandHandlerTests
 
         await _messageSender.Received(1).SendTextAsync(
             TelegramUserId.From(42),
-            Arg.Is<string>(text => text.Contains("⬜") && text.Contains("новые выше") && text.Contains("жирн")),
+            Arg.Is<string>(text => text.Contains("⬜") && text.Contains("новые выше") && text.Contains("жирн") && text.Contains("отступ")),
             Arg.Any<CancellationToken>());
     }
 

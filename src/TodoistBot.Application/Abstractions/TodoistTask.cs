@@ -9,7 +9,8 @@ public sealed record TodoistTask(
     TodoistDue? Due,
     bool Checked,
     bool IsDeleted,
-    DateTimeOffset? AddedAt = null);
+    DateTimeOffset? AddedAt = null,
+    string? ParentId = null);
 
 /// <summary>Срок задачи Todoist.</summary>
 public sealed record TodoistDue(

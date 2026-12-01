@@ -93,7 +93,7 @@ public sealed class TasksCommandHandlerTests
     public async Task Tasks_MoreThanPageSize_UsesPagination()
     {
         var context = new TaskTestContext();
-        var tasks = Enumerable.Range(1, 12)
+        var tasks = Enumerable.Range(1, 25)
             .Select(index => TaskTestContext.Task($"task-{index}", $"Задача {index}"))
             .ToList();
         context.ApiClient.GetActiveTasksAsync("access", Arg.Any<CancellationToken>())
@@ -105,7 +105,7 @@ public sealed class TasksCommandHandlerTests
 
         await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–10") && Actions(message).Count == 10),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–20") && Actions(message).Count == 20),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
