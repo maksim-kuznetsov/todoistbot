@@ -118,6 +118,9 @@ public sealed class TaskCreateTests : IntegrationTestBase
             && edit.MessageId == first.MessageId
             && edit.Text.Contains("Позвонить"));
         Sender.RichMessages.Count(message => message.UserId.Value == 9104).Should().Be(1);
+        // Открытый список обновлён — отдельного подтверждения «Задача создана» быть не должно.
+        Sender.Messages.Should().NotContain(message =>
+            message.UserId.Value == 9104 && message.Text.Contains("Задача создана"));
     }
 
     [IntegrationFact]

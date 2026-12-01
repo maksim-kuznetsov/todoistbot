@@ -46,7 +46,12 @@ public sealed class AddTaskListRefresher
         _logger = logger;
     }
 
-    public async Task RefreshAsync(TelegramUserId telegramUserId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Обновляет открытый список. Возвращает <c>true</c>, если список найден и приведён в актуальное
+    /// состояние (обновлён/заменён/показано уведомление); <c>false</c>, если открытого списка нет
+    /// или обновить его не удалось — тогда вызывающий может показать обычное подтверждение.
+    /// </summary>
+    public async Task<bool> RefreshAsync(TelegramUserId telegramUserId, CancellationToken cancellationToken)
     {
         var latest = await _viewStore
             .GetLatestAsync(telegramUserId, cancellationToken)
@@ -55,7 +60,7 @@ public sealed class AddTaskListRefresher
         if (latest.IsFailure)
         {
             // Открытого (актуального) списка нет — обновлять нечего.
-            return;
+            return false;
         }
 
         var view = latest.Value;
@@ -82,7 +87,7 @@ public sealed class AddTaskListRefresher
                 "Открытый список не обновлён после /add TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
                 telegramUserId,
                 execution.Error.Code);
-            return;
+            return false;
         }
 
         var snapshot = execution.Value.Value;
@@ -105,9 +110,10 @@ public sealed class AddTaskListRefresher
                 await _viewStore
                     .RemoveAsync(telegramUserId, view.MessageId, cancellationToken)
                     .ConfigureAwait(false);
+                return true;
             }
 
-            return;
+            return false;
         }
 
         var pageSize = Math.Max(1, _options.PageSize);
@@ -137,7 +143,7 @@ public sealed class AddTaskListRefresher
         if (edited.IsSuccess)
         {
             await _viewStore.SaveAsync(newView, cancellationToken).ConfigureAwait(false);
-            return;
+            return true;
         }
 
         // Устаревший список нельзя отредактировать: удаляем и показываем свежий.
@@ -152,5 +158,7 @@ public sealed class AddTaskListRefresher
         await _viewStore
             .SaveAsync(newView with { MessageId = sent.MessageId }, cancellationToken)
             .ConfigureAwait(false);
+
+        return true;
     }
 }

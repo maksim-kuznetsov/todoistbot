@@ -298,6 +298,17 @@ public sealed class AddCommandHandlerTests
             Arg.Any<TelegramRichMessage>(),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
+        // Фича 010: подтверждение не публикуется, когда открытый список обновлён.
+        await context.Sender.DidNotReceive().SendTextWithUrlButtonAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        await context.Sender.DidNotReceive().SendTextAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
 
         var view = await LoadViewAsync(context);
         view.IsSuccess.Should().BeTrue();
@@ -305,7 +316,7 @@ public sealed class AddCommandHandlerTests
     }
 
     [Fact]
-    public async Task Add_WithoutOpenList_DoesNotEditList()
+    public async Task Add_WithoutOpenList_DoesNotEditListButConfirms()
     {
         var context = new TaskTestContext();
         ConfigureCreate(context, "task-id", "купить молоко");
@@ -319,6 +330,13 @@ public sealed class AddCommandHandlerTests
             Arg.Any<int>(),
             Arg.Any<TelegramRichMessage>(),
             Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+        // Без открытого списка подтверждение публикуется (иначе пользователь не увидит результата).
+        await context.Sender.Received(1).SendTextWithUrlButtonAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            Arg.Is<string>(text => text.Contains("купить молоко")),
+            AddMessages.ButtonText,
+            "https://app.todoist.com/app/task/task-id",
             Arg.Any<CancellationToken>());
     }
 
@@ -350,10 +368,17 @@ public sealed class AddCommandHandlerTests
             Arg.Any<TelegramRichMessage>(),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
+        // Список заменён — отдельное подтверждение не нужно.
+        await context.Sender.DidNotReceive().SendTextWithUrlButtonAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task Add_OpenListLoadFails_KeepsList()
+    public async Task Add_OpenListLoadFails_KeepsListAndConfirms()
     {
         var context = new TaskTestContext();
         await SeedViewAsync(context);
@@ -370,6 +395,13 @@ public sealed class AddCommandHandlerTests
             Arg.Any<int>(),
             Arg.Any<TelegramRichMessage>(),
             Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+        // Список обновить не удалось — показываем подтверждение.
+        await context.Sender.Received(1).SendTextWithUrlButtonAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            Arg.Any<string>(),
+            AddMessages.ButtonText,
+            Arg.Any<string>(),
             Arg.Any<CancellationToken>());
 
         var view = await LoadViewAsync(context);

@@ -105,27 +105,18 @@ public sealed class AddCommandHandler : ICommandHandler
         var title = string.IsNullOrWhiteSpace(task.Content) ? validated.Value : task.Content;
         var url = BuildTaskUrl(task.Id);
 
-        // Подтверждение сообщает проект. FR-011.
-        if (url is null)
-        {
-            await _messageSender
-                .SendTextAsync(context.TelegramUserId, AddMessages.BuildCreated(title, null, projectName, isInbox), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        else
-        {
-            await _messageSender
-                .SendTextWithUrlButtonAsync(
-                    context.TelegramUserId,
-                    AddMessages.BuildCreated(title, url, projectName, isInbox),
-                    AddMessages.ButtonText,
-                    url,
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-
         // Фича 010: обновить открытый список в том же сообщении (или заменить устаревший).
-        await _refresher.RefreshAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+        var refreshed = await _refresher
+            .RefreshAsync(context.TelegramUserId, cancellationToken)
+            .ConfigureAwait(false);
+
+        // Подтверждение публикуется только если открытого списка не было: иначе новую задачу уже
+        // показывает обновлённый список, и отдельное сообщение лишь засоряет чат. FR-011.
+        if (!refreshed)
+        {
+            await SendConfirmationAsync(context, title, url, projectName, isInbox, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         _logger.LogInformation(
             "Задача создана TelegramUserId={TelegramUserId} IsInbox={IsInbox}",
@@ -143,6 +134,32 @@ public sealed class AddCommandHandler : ICommandHandler
 
         await _messageSender
             .TryDeleteMessageAsync(context.TelegramUserId, (int)messageId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task SendConfirmationAsync(
+        CommandContext context,
+        string title,
+        string? url,
+        string projectName,
+        bool isInbox,
+        CancellationToken cancellationToken)
+    {
+        if (url is null)
+        {
+            await _messageSender
+                .SendTextAsync(context.TelegramUserId, AddMessages.BuildCreated(title, null, projectName, isInbox), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        await _messageSender
+            .SendTextWithUrlButtonAsync(
+                context.TelegramUserId,
+                AddMessages.BuildCreated(title, url, projectName, isInbox),
+                AddMessages.ButtonText,
+                url,
+                cancellationToken)
             .ConfigureAwait(false);
     }
 
