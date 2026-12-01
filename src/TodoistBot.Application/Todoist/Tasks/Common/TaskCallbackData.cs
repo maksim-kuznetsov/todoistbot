@@ -10,10 +10,10 @@ public static class TaskCallbackData
     private const int MaxTaskIdLength = 40;
     private const int MaxCallbackLength = 64;
 
-    /// <summary>Callback завершения задачи (чекбокс ☐).</summary>
+    /// <summary>Callback завершения задачи (чекбокс ⬜).</summary>
     public static string BuildDone(string taskId) => Build(DonePrefix, taskId);
 
-    /// <summary>Callback возврата задачи в активные (чекбокс ☑).</summary>
+    /// <summary>Callback возврата задачи в активные (чекбокс ☑️).</summary>
     public static string BuildReopen(string taskId) => Build(ReopenPrefix, taskId);
 
     public static bool IsTaskCallback(string data)

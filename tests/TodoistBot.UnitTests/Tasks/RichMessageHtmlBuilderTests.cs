@@ -13,7 +13,7 @@ public sealed class RichMessageHtmlBuilderTests
             [
                 new TelegramRichParagraph(
                 [
-                    new TelegramRichAction("☐", "td:tasks:done:abc", TelegramButtonStyle.Link),
+                    new TelegramRichAction("⬜", "td:tasks:done:abc", TelegramButtonStyle.Link),
                     new TelegramRichText(" "),
                     new TelegramRichBold("Купить молоко · Сегодня"),
                 ]),
@@ -23,7 +23,7 @@ public sealed class RichMessageHtmlBuilderTests
         var html = RichMessageHtmlBuilder.BuildHtml(message);
 
         html.Should().Contain(
-            "<p><tg-button type=\"callback_data\" data=\"td:tasks:done:abc\" style=\"link\">☐</tg-button> <b>Купить молоко · Сегодня</b></p>");
+            "<p><tg-button type=\"callback_data\" data=\"td:tasks:done:abc\" style=\"link\">⬜</tg-button> <b>Купить молоко · Сегодня</b></p>");
     }
 
     [Fact]

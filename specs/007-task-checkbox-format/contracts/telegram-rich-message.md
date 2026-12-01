@@ -16,7 +16,7 @@
 
 ## 2. Инлайн-действие-чекбокс
 
-- `TelegramRichAction.Label` = `☐` (завершение) или `☑` (возврат).
+- `TelegramRichAction.Label` = `⬜` (завершение) или `☑️` (возврат).
 - `TelegramRichAction.CallbackData` = `td:tasks:done:<taskId>` или `td:tasks:reopen:<taskId>` (1–64 байта).
 - Стиль = `TelegramButtonStyle.Link` → атрибут `style="link"`.
 
@@ -24,7 +24,7 @@
 
 - **Отправка**: `SendRichMessage(chatId, richMessage: new InputRichMessage { Html = … })` → `Message` → `TelegramSentMessage(Message.MessageId)`.
 - **Редактирование**: `EditMessageText(chatId, messageId, richMessage: new InputRichMessage { Html = … })` (без `text`).
-- **Fallback при `ApiRequestException`**: отправить/отредактировать plain-текст + inline-клавиатуру (`SendTextWithKeyboardAsync` / `TryEditTextWithKeyboardAsync`); кнопки-чекбоксы — `☐/☑ <название>` + «Показать ещё».
+- **Fallback при `ApiRequestException`**: отправить/отредактировать plain-текст + inline-клавиатуру (`SendTextWithKeyboardAsync` / `TryEditTextWithKeyboardAsync`); кнопки-чекбоксы — `⬜/☑️ <название>` + «Показать ещё».
 
 ## 4. Callback-контракт
 

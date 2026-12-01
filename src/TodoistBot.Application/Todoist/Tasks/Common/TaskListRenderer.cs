@@ -104,10 +104,10 @@ public sealed class TaskListRenderer
             var title = Truncate(Normalize(item.Title), _options.MaxTitleLength);
             var line = $"{title} · {Normalize(item.DueText)}";
             var (checkbox, callbackData) = item.IsCompleted
-                ? ("☑", TaskCallbackData.BuildReopen(item.TaskId))
-                : ("☐", TaskCallbackData.BuildDone(item.TaskId));
+                ? ("☑️", TaskCallbackData.BuildReopen(item.TaskId))
+                : ("⬜", TaskCallbackData.BuildDone(item.TaskId));
 
-            // Чекбокс — инлайн-действие в строке: ☐ завершает задачу, ☑ возвращает её. Без номера и приоритета-эмодзи.
+            // Чекбокс — инлайн-действие в строке: ⬜ завершает задачу, ☑️ возвращает её. Без номера и приоритета-эмодзи.
             paragraphs.Add(new TelegramRichParagraph(
             [
                 new TelegramRichAction(checkbox, callbackData, TelegramButtonStyle.Link),

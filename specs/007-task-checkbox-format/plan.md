@@ -6,9 +6,9 @@
 
 ## Summary
 
-Фича меняет **представление** строки задачи в `/tasks` (MVP 3 + фичи 004–006); набор задач, порядок, пагинация, фильтрация по проекту, ошибки и изоляция сохраняются. Изменения: (1) из строки убирается номер и эмодзи приоритета; (2) высокий приоритет (`P1`/`P2`) выделяется **жирным** начертанием названия; (3) действие завершения — чекбокс `☐` в строке; (4) завершённая (в снимке) задача остаётся с `☑` и возвращается в активные нажатием (Todoist `reopen`); (5) тексты `/help` и `/start` отражают формат.
+Фича меняет **представление** строки задачи в `/tasks` (MVP 3 + фичи 004–006); набор задач, порядок, пагинация, фильтрация по проекту, ошибки и изоляция сохраняются. Изменения: (1) из строки убирается номер и эмодзи приоритета; (2) высокий приоритет (`P1`/`P2`) выделяется **жирным** начертанием названия; (3) действие завершения — чекбокс `⬜` в строке; (4) завершённая (в снимке) задача остаётся с `☑️` и возвращается в активные нажатием (Todoist `reopen`); (5) тексты `/help` и `/start` отражают формат.
 
-Технический подход: представление уже формируется как транспортно-нейтральная модель `TelegramRichMessage` (фича 006) с инлайн-действиями (`TelegramRichAction`) внутри параграфа. Добавляется нейтральный инлайн **`TelegramRichBold(string Text)`**, который Bot-слой рендерит в HTML как `<b>…</b>`. Рендерер `TaskListRenderer` перестаёт выводить номер и `PriorityEmoji` (поле `TaskListItem` меняется на `IsBold`) и формирует строку `☐/☑ Название · Срок`, где чекбокс — инлайн-действие. Завершение (`close`) сохраняется, добавляется возврат: `TaskCallbackData.BuildReopen` (`td:tasks:reopen:<taskId>`) и метод `ITodoistApiClient.ReopenTaskAsync` (`POST /api/v1/tasks/{id}/reopen`). Единый `CompleteTaskCallbackHandler` обрабатывает оба направления (`☐`→close, `☑`→reopen) с сохранением проверки принадлежности и идемпотентности. Fallback (без rich-сообщений) — plain-текст + кнопки `☐/☑ <название>` и «Показать ещё».
+Технический подход: представление уже формируется как транспортно-нейтральная модель `TelegramRichMessage` (фича 006) с инлайн-действиями (`TelegramRichAction`) внутри параграфа. Добавляется нейтральный инлайн **`TelegramRichBold(string Text)`**, который Bot-слой рендерит в HTML как `<b>…</b>`. Рендерер `TaskListRenderer` перестаёт выводить номер и `PriorityEmoji` (поле `TaskListItem` меняется на `IsBold`) и формирует строку `⬜/☑️ Название · Срок`, где чекбокс — инлайн-действие. Завершение (`close`) сохраняется, добавляется возврат: `TaskCallbackData.BuildReopen` (`td:tasks:reopen:<taskId>`) и метод `ITodoistApiClient.ReopenTaskAsync` (`POST /api/v1/tasks/{id}/reopen`). Единый `CompleteTaskCallbackHandler` обрабатывает оба направления (`⬜`→close, `☑️`→reopen) с сохранением проверки принадлежности и идемпотентности. Fallback (без rich-сообщений) — plain-текст + кнопки `⬜/☑️ <название>` и «Показать ещё».
 
 ## Technical Context
 
@@ -18,7 +18,7 @@
 
 **Storage**: без новых таблиц и миграций. Снимок списка — существующий `ITaskListViewStore` (`IMemoryCache`, ключ `tasks:view:{TelegramUserId}:{MessageId}`). Формат представления не влияет на хранимые данные.
 
-**Testing**: `xUnit` + `NSubstitute` + `FluentAssertions`. Юнит: маппинг приоритета в жирный, строка без номера/эмодзи, чекбокс `☐/☑`, `reopen`-сценарии (идемпотентность, 404, rate-limit, чужая задача), `TelegramRichBold`→HTML `<b>` и экранирование, fallback-кнопки, `/help`,`/start`. Интеграция (`Testcontainers.PostgreSql`, `WireMock.Net`, `WebApplicationFactory`): завершение и возврат end-to-end, обновление сообщения, изоляция; запуск при `RUN_INTEGRATION_TESTS=1`.
+**Testing**: `xUnit` + `NSubstitute` + `FluentAssertions`. Юнит: маппинг приоритета в жирный, строка без номера/эмодзи, чекбокс `⬜/☑️`, `reopen`-сценарии (идемпотентность, 404, rate-limit, чужая задача), `TelegramRichBold`→HTML `<b>` и экранирование, fallback-кнопки, `/help`,`/start`. Интеграция (`Testcontainers.PostgreSql`, `WireMock.Net`, `WebApplicationFactory`): завершение и возврат end-to-end, обновление сообщения, изоляция; запуск при `RUN_INTEGRATION_TESTS=1`.
 
 **Target Platform**: кроссплатформенный серверный процесс .NET 10 в Docker; Telegram Long Polling; публичный OAuth callback MVP 2 без изменений.
 
@@ -37,7 +37,7 @@
 | Принцип | Требование | Соответствие в плане | Статус |
 |---------|-----------|----------------------|--------|
 | I. Clean Architecture + Vertical Slices | Слои Domain/Application/Infrastructure/Bot, зависимости внутрь | Формат и действия `/tasks` остаются в срезе `Application/Todoist/Tasks`; жирный — нейтральный `TelegramRichBold`; HTML `<b>` формирует Bot. Domain не меняется | PASS |
-| II. Мультитенантность и изоляция | `TelegramUserId` в каждом запросе; доступ только своим токеном; проверка принадлежности | `☐/☑` работают по снимку владельца (`TaskListView` + `TodoistAccountId`); чужие задачи не показываются/не завершаются/не возвращаются | PASS |
+| II. Мультитенантность и изоляция | `TelegramUserId` в каждом запросе; доступ только своим токеном; проверка принадлежности | `⬜/☑️` работают по снимку владельца (`TaskListView` + `TodoistAccountId`); чужие задачи не показываются/не завершаются/не возвращаются | PASS |
 | III. Асинхронность и защита от гонок | async/await, `CancellationToken`, сериализация по `TelegramUserId` | `CloseTaskAsync`/`ReopenTaskAsync` — async с `CancellationToken`; `ITelegramUserLock`/`UpdateRouter` сериализует callback; операции идемпотентны | PASS |
 | IV. Персистентный FSM | Состояние диалога в БД/кэше; Result для неожиданного | Новых шагов FSM нет; неожиданное/устаревшее нажатие → RU-сообщение; `DialogStateGuard` не меняется | PASS |
 | V. Безопасность секретов | Секреты только в защищённом виде; без ПДн в логах/сообщениях | HTML экранирует пользовательский текст; `callback_data` — только `td:tasks:{done\|reopen}:<id>`; токены/содержимое не логируются | PASS |
@@ -77,8 +77,8 @@ src/
 │   │   └── ITodoistApiClient.cs              # ИЗМЕНЕНО: + ReopenTaskAsync(accessToken, taskId, ct)
 │   ├── Todoist/Tasks/
 │   │   ├── Common/
-│   │   │   ├── TaskListRenderer.cs           # ИЗМЕНЕНО: строка без номера/эмодзи; чекбокс ☐/☑; жирный для P1/P2;
-│   │   │   │                                 # IsHighPriority; fallback-подписи ☐/☑ <название>
+│   │   │   ├── TaskListRenderer.cs           # ИЗМЕНЕНО: строка без номера/эмодзи; чекбокс ⬜/☑️; жирный для P1/P2;
+│   │   │   │                                 # IsHighPriority; fallback-подписи ⬜/☑️ <название>
 │   │   │   ├── TaskListView.cs               # ИЗМЕНЕНО: TaskListItem.PriorityEmoji → IsBold(bool)
 │   │   │   ├── TaskCallbackData.cs           # ИЗМЕНЕНО: + BuildReopen/TryParseReopen (td:tasks:reopen:<id>)
 │   │   │   └── TaskErrors.cs                 # ИЗМЕНЕНО: + ReopenFailed, ReopenUncertain (RU)
@@ -86,7 +86,7 @@ src/
 │   │       ├── CompleteTaskCallbackHandler.cs # ИЗМЕНЕНО: двунаправленный toggle (close/reopen), MapError(completed)
 │   │       └── CompleteTaskMessages.cs        # ИЗМЕНЕНО: + Reopened/AlreadyActive/ReopenFallback
 │   └── Commands/
-│       ├── Help/HelpMessages.cs              # ИЗМЕНЕНО: чекбокс ☐/☑, жирный приоритет
+│       ├── Help/HelpMessages.cs              # ИЗМЕНЕНО: чекбокс ⬜/☑️, жирный приоритет
 │       └── Start/StartMessages.cs            # ИЗМЕНЕНО: то же
 ├── TodoistBot.Bot/
 │   └── Messaging/RichMessageHtmlBuilder.cs   # ИЗМЕНЕНО: TelegramRichBold → <b>…</b> (экранирование)

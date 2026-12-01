@@ -7,7 +7,7 @@ using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
 /// <summary>
-/// Обработка чекбокса в строке задачи: ☐ завершает задачу (close), ☑ возвращает её в активные (reopen),
+/// Обработка чекбокса в строке задачи: ⬜ завершает задачу (close), ☑️ возвращает её в активные (reopen),
 /// после чего сообщение перерисовывается. Семантика MVP 3 (принадлежность, идемпотентность) сохраняется.
 /// </summary>
 public sealed class CompleteTaskCallbackHandler

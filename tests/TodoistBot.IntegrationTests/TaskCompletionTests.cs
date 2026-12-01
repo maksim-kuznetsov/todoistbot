@@ -20,7 +20,7 @@ public sealed class TaskCompletionTests : IntegrationTestBase
 
         await RouteMessageAsync(9301, "/tasks");
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9301);
-        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "⬜ Задача 01");
 
         await RouteCallbackAsync(9301, complete.CallbackData, message.MessageId);
 
@@ -49,14 +49,14 @@ public sealed class TaskCompletionTests : IntegrationTestBase
 
         await RouteMessageAsync(9304, "/tasks");
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9304);
-        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "⬜ Задача 01");
         await RouteCallbackAsync(9304, complete.CallbackData, message.MessageId);
 
         var edit = Sender.RichEdits.Last(item => item.UserId.Value == 9304);
         var reopen = edit.Message.Paragraphs
             .SelectMany(paragraph => paragraph.Inlines)
             .OfType<TelegramRichAction>()
-            .Single(action => action.Label == "☑");
+            .Single(action => action.Label == "☑️");
 
         await RouteCallbackAsync(9304, reopen.CallbackData, message.MessageId);
 
@@ -76,7 +76,7 @@ public sealed class TaskCompletionTests : IntegrationTestBase
 
         await RouteMessageAsync(9302, "/tasks");
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9302);
-        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "⬜ Задача 01");
 
         await RouteCallbackAsync(9302, complete.CallbackData, message.MessageId);
 

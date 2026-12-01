@@ -74,18 +74,18 @@
 
 ## Phase 4: User Story 2 - Чекбокс завершает задачу (Priority: P1)
 
-**Goal**: Действие завершения — инлайн-чекбокс `☐` в строке; нажатие завершает именно эту задачу; строка перерисовывается в `☑`. (spec US2; FR-005, FR-007, FR-008.)
+**Goal**: Действие завершения — инлайн-чекбокс `⬜` в строке; нажатие завершает именно эту задачу; строка перерисовывается в `☑️`. (spec US2; FR-005, FR-007, FR-008.)
 
-**Independent Test**: `/tasks` → у каждой активной задачи `☐` (без «Выполнить N»); нажатие завершает нужную. quickstart S3. `dotnet test --filter ...US2`.
+**Independent Test**: `/tasks` → у каждой активной задачи `⬜` (без «Выполнить N»); нажатие завершает нужную. quickstart S3. `dotnet test --filter ...US2`.
 
 ### Tests for User Story 2 (write first, expect failure)
 
-- [X] T012 [P] [US2] Unit `TaskListRendererTests` в `tests/TodoistBot.UnitTests/Tasks/TaskListRendererTests.cs`: у активной задачи ровно одно инлайн-действие `☐` с `TaskCallbackData.BuildDone(TaskId)`; отсутствие нумерованных кнопок; fallback-подпись `☐ <название>`. Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `RenderedTaskList.Fallback`, `TaskListItem.TaskId`; контракт §2.
-- [X] T013 [US2] Integration `TaskCompletionTests` в `tests/TodoistBot.IntegrationTests/TaskCompletionTests.cs`: нажатие `☐` → `POST /api/v1/tasks/{id}/close` ровно один раз; сообщение обновляется; повторное нажатие безопасно. (Depends T010/T014.) Цитаты `data-model.md` `TelegramRichAction.CallbackData`, `TaskListItem.IsCompleted`, `TaskListView.MessageId`.
+- [X] T012 [P] [US2] Unit `TaskListRendererTests` в `tests/TodoistBot.UnitTests/Tasks/TaskListRendererTests.cs`: у активной задачи ровно одно инлайн-действие `⬜` с `TaskCallbackData.BuildDone(TaskId)`; отсутствие нумерованных кнопок; fallback-подпись `⬜ <название>`. Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `RenderedTaskList.Fallback`, `TaskListItem.TaskId`; контракт §2.
+- [X] T013 [US2] Integration `TaskCompletionTests` в `tests/TodoistBot.IntegrationTests/TaskCompletionTests.cs`: нажатие `⬜` → `POST /api/v1/tasks/{id}/close` ровно один раз; сообщение обновляется; повторное нажатие безопасно. (Depends T010/T014.) Цитаты `data-model.md` `TelegramRichAction.CallbackData`, `TaskListItem.IsCompleted`, `TaskListView.MessageId`.
 
 ### Implementation for User Story 2
 
-- [X] T014 [US2] `TaskListRenderer.Render` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskListRenderer.cs`: для активной задачи — инлайн `TelegramRichAction("☐", TaskCallbackData.BuildDone(TaskId), Link)` в начале строки; fallback-кнопка `☐ <Truncate(title)>` (`FallbackButtonTitleLimit`). (Depends T010.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `RenderedTaskList.Fallback`, `TelegramButtonStyle`, `TaskListItem.IsCompleted`; контракт §2/§4.
+- [X] T014 [US2] `TaskListRenderer.Render` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskListRenderer.cs`: для активной задачи — инлайн `TelegramRichAction("⬜", TaskCallbackData.BuildDone(TaskId), Link)` в начале строки; fallback-кнопка `⬜ <Truncate(title)>` (`FallbackButtonTitleLimit`). (Depends T010.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `RenderedTaskList.Fallback`, `TelegramButtonStyle`, `TaskListItem.IsCompleted`; контракт §2/§4.
 
 **Checkpoint**: US2 testable independently (завершение чекбоксом).
 
@@ -93,15 +93,15 @@
 
 ## Phase 5: User Story 3 - Снятие галочки возвращает задачу (Priority: P1)
 
-**Goal**: Завершённая (в снимке) задача — `☑`; нажатие возвращает в активные (`reopen`), строка снова `☐`; обе операции в одном обработчике; ошибки — RU. (spec US3; FR-005…FR-008, FR-014.)
+**Goal**: Завершённая (в снимке) задача — `☑️`; нажатие возвращает в активные (`reopen`), строка снова `⬜`; обе операции в одном обработчике; ошибки — RU. (spec US3; FR-005…FR-008, FR-014.)
 
-**Independent Test**: завершить, затем нажать `☑` → `POST /reopen`; повторно безопасно; 404 не меняет состояние. quickstart S4. `dotnet test --filter ...US3`.
+**Independent Test**: завершить, затем нажать `☑️` → `POST /reopen`; повторно безопасно; 404 не меняет состояние. quickstart S4. `dotnet test --filter ...US3`.
 
 ### Tests for User Story 3 (write first, expect failure)
 
 - [X] T015 [P] [US3] Unit `TaskCallbackDataTests` в `tests/TodoistBot.UnitTests/Tasks/TaskCallbackDataTests.cs`: `BuildReopen`/`TryParseReopen` round-trip, ≤ 64 байт, взаимно исключены с `done`, отклонение некорректных. Цитаты `data-model.md` `TelegramRichAction.CallbackData`; контракт §2.
 - [X] T016 [P] [US3] Unit `CompleteTaskCallbackHandlerTests` в `tests/TodoistBot.UnitTests/Tasks/CompleteTaskCallbackHandlerTests.cs`: `reopen` успех (вызов `ReopenTaskAsync`, `IsCompleted=false`, `Reopened`); «уже активна» без вызова Todoist; 404 → `TaskNotFound`, состояние не меняется; 429 → RU, состояние не меняется; `done` не вызывает `ReopenTaskAsync`. Цитаты `data-model.md` `TaskListItem.IsCompleted`, `TaskListView.MessageId`, `TaskListView.TodoistAccountId`; контракт §4.
-- [X] T017 [US3] Integration `TaskCompletionTests` в `tests/TodoistBot.IntegrationTests/TaskCompletionTests.cs`: завершение `☐` → `☑` → возврат (`POST /reopen`) ровно один раз; сообщение обновляется. (Depends T018/T019.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`.
+- [X] T017 [US3] Integration `TaskCompletionTests` в `tests/TodoistBot.IntegrationTests/TaskCompletionTests.cs`: завершение `⬜` → `☑️` → возврат (`POST /reopen`) ровно один раз; сообщение обновляется. (Depends T018/T019.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`.
 - [X] T018 [P] [US3] Unit `CallbackDispatcherTests` в `tests/TodoistBot.UnitTests/Routing/CallbackDispatcherTests.cs`: `td:tasks:reopen:<id>` маршрутизируется в `CompleteTaskCallbackHandler`. Цитаты `data-model.md` `TelegramRichAction.CallbackData`.
 
 ### Implementation for User Story 3
@@ -110,8 +110,8 @@
 - [X] T020 [US3] `TaskErrors` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskErrors.cs`: добавить `ReopenFailed` (`tasks.reopen_failed`) и `ReopenUncertain` (`tasks.reopen_uncertain`) с RU-сообщениями. Цитата `data-model.md` §6; контракт §4.
 - [X] T021 [US3] `ITodoistApiClient` + `TodoistApiClient` в `src/TodoistBot.Application/Abstractions/ITodoistApiClient.cs` и `src/TodoistBot.Infrastructure/Todoist/TodoistApiClient.cs`: добавить `ReopenTaskAsync`; вынести общий `ChangeTaskStateAsync(action, badRequestError, uncertainError, logAction)` для `/close` и `/reopen` (404 → `TaskNotFound`, 400 → `*Failed`, прочее → `*Uncertain`, 401/403/429 — общие). (Depends T020.) Цитаты `data-model.md` §6; контракт §4.
 - [X] T022 [US3] `CompleteTaskCallbackHandler` в `src/TodoistBot.Application/Todoist/Tasks/Complete/CompleteTaskCallbackHandler.cs`: `CanHandle` принимает `done` и `reopen`; парсинг даёт `targetCompleted`; вызов `CloseAsync`/`ReopenAsync`; `MapError(error, completed)`; 404 при завершении → пометка `IsCompleted=true` (как MVP 3); 404 при возврате → состояние не меняется. `CompleteTaskMessages` + `Reopened`/`AlreadyActive`/`ReopenFallback`. (Depends T021/T024.) Цитаты `data-model.md` `TaskListItem.IsCompleted`, `TaskListView.MessageId`, `TaskListView.OwnerTelegramUserId`, `TaskListView.TodoistAccountId`, `RenderedTaskList.Message`; контракт §2/§4.
-- [X] T023 [US3] `TaskListRenderer.Render` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskListRenderer.cs`: для завершённой (в снимке) — инлайн `TelegramRichAction("☑", TaskCallbackData.BuildReopen(TaskId), Link)`; fallback-кнопка `☑ <Truncate(title)>`. (Depends T019/T014.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `TaskListItem.IsCompleted`, `RenderedTaskList.Fallback`; контракт §2/§4.
-- [X] T024 [P] [US3] Unit `TaskListRendererTests` в `tests/TodoistBot.UnitTests/Tasks/TaskListRendererTests.cs`: завершённая задача → `☑` с `TaskCallbackData.BuildReopen(TaskId)`, отсутствие `done` для неё; активная → `☐`. Цитаты `data-model.md` `TaskListItem.IsCompleted`, `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`.
+- [X] T023 [US3] `TaskListRenderer.Render` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskListRenderer.cs`: для завершённой (в снимке) — инлайн `TelegramRichAction("☑️", TaskCallbackData.BuildReopen(TaskId), Link)`; fallback-кнопка `☑️ <Truncate(title)>`. (Depends T019/T014.) Цитаты `data-model.md` `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`, `TaskListItem.IsCompleted`, `RenderedTaskList.Fallback`; контракт §2/§4.
+- [X] T024 [P] [US3] Unit `TaskListRendererTests` в `tests/TodoistBot.UnitTests/Tasks/TaskListRendererTests.cs`: завершённая задача → `☑️` с `TaskCallbackData.BuildReopen(TaskId)`, отсутствие `done` для неё; активная → `⬜`. Цитаты `data-model.md` `TaskListItem.IsCompleted`, `TelegramRichAction.Label`, `TelegramRichAction.CallbackData`.
 
 **Checkpoint**: US3 testable independently (возврат задачи).
 
@@ -130,7 +130,7 @@
 
 ### Implementation for User Story 4
 
-- [X] T027 [P] [US4] `HelpMessages` в `src/TodoistBot.Application/Commands/Help/HelpMessages.cs` и `StartMessages` в `src/TodoistBot.Application/Commands/Start/StartMessages.cs`: описать чекбокс `☐/☑` (завершить/вернуть) и жирный приоритет; RU; без секретов. (spec FR-017.)
+- [X] T027 [P] [US4] `HelpMessages` в `src/TodoistBot.Application/Commands/Help/HelpMessages.cs` и `StartMessages` в `src/TodoistBot.Application/Commands/Start/StartMessages.cs`: описать чекбокс `⬜/☑️` (завершить/вернуть) и жирный приоритет; RU; без секретов. (spec FR-017.)
 - [X] T028 [P] [US4] Unit `HelpCommandHandlerTests`/`StartCommandHandlerTests` в `tests/TodoistBot.UnitTests/Commands/`: тексты отражают чекбокс и жирный приоритет; RU. (Depends T027.)
 - [X] T029 [P] [US4] Тест-двойники `tests/TodoistBot.IntegrationTests/Infrastructure/RecordingTelegramMessageSender.cs`: `Flatten` учитывает `TelegramRichBold` (иначе жирное название не попадает в проверяемый текст). Цитата `data-model.md` `TelegramRichBold`.
 
@@ -178,14 +178,14 @@
 
 ### MVP First
 
-1. Phase 1 Setup → 2. Phase 2 Foundational (жирный) → 3. Phase 3 US1 (формат + жирный) — уже полезный формат; 4. Phase 4 US2 (`☐`) + Phase 5 US3 (`☑`/reopen) завершают чекбокс; 5. **STOP and VALIDATE** quickstart S1–S9.
+1. Phase 1 Setup → 2. Phase 2 Foundational (жирный) → 3. Phase 3 US1 (формат + жирный) — уже полезный формат; 4. Phase 4 US2 (`⬜`) + Phase 5 US3 (`☑️`/reopen) завершают чекбокс; 5. **STOP and VALIDATE** quickstart S1–S9.
 
 ### Incremental Delivery
 
 1. Setup + Foundational → foundation ready
 2. +US1 (формат + жирный) → test → demo
-3. +US2 (завершение `☐`) → test → demo
-4. +US3 (возврат `☑`) → test → demo
+3. +US2 (завершение `⬜`) → test → demo
+4. +US3 (возврат `☑️`) → test → demo
 5. +US4 (устойчивость/fallback/справка) → test → demo
 6. +Polish (README, full test, quickstart)
 

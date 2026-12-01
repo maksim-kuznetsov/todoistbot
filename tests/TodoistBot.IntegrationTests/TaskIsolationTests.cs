@@ -28,7 +28,7 @@ public sealed class TaskIsolationTests : IntegrationTestBase
         messageB.Text.Should().Contain("Задача B").And.NotContain("Задача A");
 
         var taskAButton = messageA.ButtonRows.SelectMany(row => row)
-            .Single(button => button.Text == "☐ Задача A");
+            .Single(button => button.Text == "⬜ Задача A");
         await RouteCallbackAsync(9502, taskAButton.CallbackData, messageB.MessageId);
 
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("не найдена в этом списке"));
