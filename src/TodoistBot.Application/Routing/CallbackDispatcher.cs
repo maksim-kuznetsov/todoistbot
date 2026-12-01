@@ -3,6 +3,7 @@
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Projects;
+using TodoistBot.Application.Todoist.Tasks.Add;
 using TodoistBot.Application.Todoist.Tasks.Complete;
 using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
@@ -18,6 +19,7 @@ public sealed class CallbackDispatcher
     private readonly UnlinkCallbackHandler _unlinkHandler;
     private readonly TasksPageCallbackHandler _tasksPageHandler;
     private readonly TasksRefreshCallbackHandler _tasksRefreshHandler;
+    private readonly TasksAddCallbackHandler _tasksAddHandler;
     private readonly CompleteTaskCallbackHandler _completeTaskHandler;
     private readonly ProjectSelectionCallbackHandler _projectSelectionHandler;
     private readonly ILogger<CallbackDispatcher> _logger;
@@ -27,6 +29,7 @@ public sealed class CallbackDispatcher
         UnlinkCallbackHandler unlinkHandler,
         TasksPageCallbackHandler tasksPageHandler,
         TasksRefreshCallbackHandler tasksRefreshHandler,
+        TasksAddCallbackHandler tasksAddHandler,
         CompleteTaskCallbackHandler completeTaskHandler,
         ProjectSelectionCallbackHandler projectSelectionHandler,
         ILogger<CallbackDispatcher> logger)
@@ -35,6 +38,7 @@ public sealed class CallbackDispatcher
         _unlinkHandler = unlinkHandler;
         _tasksPageHandler = tasksPageHandler;
         _tasksRefreshHandler = tasksRefreshHandler;
+        _tasksAddHandler = tasksAddHandler;
         _completeTaskHandler = completeTaskHandler;
         _projectSelectionHandler = projectSelectionHandler;
         _logger = logger;
@@ -66,6 +70,13 @@ public sealed class CallbackDispatcher
         if (TasksRefreshCallbackHandler.CanHandle(callback.Data))
         {
             return await _tasksRefreshHandler
+                .HandleAsync(profile, callback, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (TasksAddCallbackHandler.CanHandle(callback.Data))
+        {
+            return await _tasksAddHandler
                 .HandleAsync(profile, callback, cancellationToken)
                 .ConfigureAwait(false);
         }

@@ -28,7 +28,7 @@ public sealed class TasksCommandHandlerTests
     }
 
     [Fact]
-    public async Task Tasks_EmptyList_ShowsEmptyStateWithoutKeyboard()
+    public async Task Tasks_EmptyList_ShowsEmptyStateWithAddAndRefreshButtons()
     {
         var context = new TaskTestContext();
         context.ApiClient.GetActiveTasksAsync("access", Arg.Any<CancellationToken>())
@@ -38,9 +38,12 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextAsync(
+        await context.Sender.Received(1).SendTextWithCallbackButtonsAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             Arg.Is<string>(text => text.Contains("Активных задач нет")),
+            Arg.Is<IReadOnlyList<TelegramButton>>(buttons =>
+                buttons.Any(button => button.CallbackData == TaskCallbackData.Add)
+                && buttons.Any(button => button.CallbackData == TaskCallbackData.Refresh)),
             Arg.Any<CancellationToken>());
         await context.Sender.DidNotReceive().SendRichMessageAsync(
             Arg.Any<TelegramUserId>(),
@@ -325,9 +328,10 @@ public sealed class TasksCommandHandlerTests
 
         await context.TasksHandler.HandleAsync(context.Context("/tasks"), CancellationToken.None);
 
-        await context.Sender.Received(1).SendTextAsync(
+        await context.Sender.Received(1).SendTextWithCallbackButtonsAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             Arg.Is<string>(t => t.Contains("Активных задач нет") && t.Contains("Работа") && !t.Contains("X")),
+            Arg.Any<IReadOnlyList<TelegramButton>>(),
             Arg.Any<CancellationToken>());
         await context.Sender.DidNotReceive().SendRichMessageAsync(
             Arg.Any<TelegramUserId>(), Arg.Any<TelegramRichMessage>(), Arg.Any<TelegramRichFallback>(), Arg.Any<CancellationToken>());

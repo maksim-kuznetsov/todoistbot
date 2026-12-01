@@ -12,6 +12,7 @@ using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Projects;
+using TodoistBot.Application.Todoist.Tasks.Add;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Application.Todoist.Tasks.Complete;
 using TodoistBot.Application.Todoist.Tasks.List;
@@ -20,6 +21,7 @@ using TodoistBot.Application.Users;
 using TodoistBot.Domain.Abstractions;
 using TodoistBot.Domain.Entities;
 using TodoistBot.Domain.ValueObjects;
+using TodoistBot.UnitTests.TestDoubles;
 
 public sealed class UpdateRouterTests
 {
@@ -103,6 +105,23 @@ public sealed class UpdateRouterTests
             taskListRefresher,
             _messageSender,
             NullLogger<TasksRefreshCallbackHandler>.Instance);
+        var addTargetStore = new FakeTaskAddTargetStore();
+        var addFromListService = new AddTaskFromListService(
+            new TaskContentValidator(taskOptions),
+            taskAccess,
+            _apiClient,
+            projectSelectionService,
+            _messageSender,
+            taskListRefresher,
+            _viewStore,
+            addTargetStore,
+            NullLogger<AddTaskFromListService>.Instance);
+        var tasksAddHandler = new TasksAddCallbackHandler(
+            _bindingRepository,
+            _repository,
+            addTargetStore,
+            _messageSender,
+            NullLogger<TasksAddCallbackHandler>.Instance);
         var completeTaskHandler = new CompleteTaskCallbackHandler(
             _viewStore,
             taskAccess,
@@ -120,6 +139,7 @@ public sealed class UpdateRouterTests
             unlinkHandler,
             tasksPageHandler,
             tasksRefreshHandler,
+            tasksAddHandler,
             completeTaskHandler,
             projectSelectionHandler,
             NullLogger<CallbackDispatcher>.Instance);
@@ -127,6 +147,8 @@ public sealed class UpdateRouterTests
             _requestRepository,
             _bindingRepository,
             _repository,
+            addTargetStore,
+            addFromListService,
             _messageSender,
             NullLogger<DialogStateGuard>.Instance);
 

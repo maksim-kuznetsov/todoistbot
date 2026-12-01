@@ -85,3 +85,39 @@ public sealed class FakeTaskListViewStore : ITaskListViewStore
         return Task.CompletedTask;
     }
 }
+
+/// <summary>Простое in-memory хранилище целевого сообщения списка для юнит-тестов.</summary>
+public sealed class FakeTaskAddTargetStore : ITaskAddTargetStore
+{
+    private readonly Dictionary<long, long> _targets = new();
+
+    public Task SetAsync(
+        TelegramUserId telegramUserId,
+        long messageId,
+        CancellationToken cancellationToken)
+    {
+        _targets[telegramUserId.Value] = messageId;
+        return Task.CompletedTask;
+    }
+
+    public Task<long?> TakeAsync(
+        TelegramUserId telegramUserId,
+        CancellationToken cancellationToken)
+    {
+        if (_targets.TryGetValue(telegramUserId.Value, out var messageId))
+        {
+            _targets.Remove(telegramUserId.Value);
+            return Task.FromResult<long?>(messageId);
+        }
+
+        return Task.FromResult<long?>(null);
+    }
+
+    public Task ClearAsync(
+        TelegramUserId telegramUserId,
+        CancellationToken cancellationToken)
+    {
+        _targets.Remove(telegramUserId.Value);
+        return Task.CompletedTask;
+    }
+}

@@ -7,6 +7,7 @@ public static class TaskCallbackData
 {
     public const string More = "td:tasks:more";
     public const string Refresh = "td:tasks:refresh";
+    public const string Add = "td:tasks:add";
     public const string Prefix = "td:tasks:";
     private const string DonePrefix = "td:tasks:done:";
     private const string ReopenPrefix = "td:tasks:reopen:";
@@ -40,6 +41,10 @@ public static class TaskCallbackData
     /// <summary>Callback обновления списка на месте.</summary>
     public static bool IsRefresh(string data)
         => string.Equals(data, Refresh, StringComparison.Ordinal);
+
+    /// <summary>Callback кнопки «➕ Добавить» (добавление задачи из списка).</summary>
+    public static bool IsAdd(string data)
+        => string.Equals(data, Add, StringComparison.Ordinal);
 
     public static bool TryParseDone(string data, out string taskId)
         => TryParse(data, DonePrefix, out taskId);

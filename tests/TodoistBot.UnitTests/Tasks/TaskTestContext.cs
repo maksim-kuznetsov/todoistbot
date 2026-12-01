@@ -123,6 +123,22 @@ internal sealed class TaskTestContext
             TimeProvider,
             Options.Create(TaskOptions),
             NullLogger<TaskListRefresher>.Instance);
+        AddFromListService = new AddTaskFromListService(
+            Validator,
+            Access,
+            ApiClient,
+            ProjectSelection,
+            Sender,
+            Refresher,
+            ViewStore,
+            AddTargetStore,
+            NullLogger<AddTaskFromListService>.Instance);
+        AddCallbackHandler = new TasksAddCallbackHandler(
+            BindingRepository,
+            UserRepository,
+            AddTargetStore,
+            Sender,
+            NullLogger<TasksAddCallbackHandler>.Instance);
         AddHandler = new AddCommandHandler(
             Validator,
             Access,
@@ -178,9 +194,15 @@ internal sealed class TaskTestContext
 
     public TaskListRefresher Refresher { get; private set; } = null!;
 
+    public AddTaskFromListService AddFromListService { get; private set; } = null!;
+
+    public TasksAddCallbackHandler AddCallbackHandler { get; private set; } = null!;
+
     public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
 
     public FakeTaskListViewStore ViewStore { get; } = new();
+
+    public FakeTaskAddTargetStore AddTargetStore { get; } = new();
 
     public TestTimeProvider TimeProvider { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
 

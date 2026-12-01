@@ -435,13 +435,13 @@ public sealed class TaskListRendererTests
     }
 
     [Fact]
-    public void Render_SinglePage_HasOnlyRefresh()
+    public void Render_SinglePage_HasRefreshAndAdd()
     {
         var items = PageItems(5);
         var rendered = _renderer.Render(View(items));
 
         var buttons = Buttons(rendered.Message);
-        buttons.Should().ContainSingle().Which.Label.Should().Be("🔄 Обновить");
+        buttons.Select(button => button.Label).Should().ContainInOrder("🔄 Обновить", "➕ Добавить");
     }
 
     [Fact]
@@ -469,14 +469,16 @@ public sealed class TaskListRendererTests
     }
 
     [Fact]
-    public void RenderNotice_ShowsTextWithoutButtons()
+    public void RenderNotice_ShowsTextWithAddAndRefreshButtons()
     {
         var rendered = _renderer.RenderNotice("Активных задач нет в «Входящие».");
 
         Flatten(rendered.Message).Should().Contain("Активных задач нет");
-        rendered.Message.ButtonRows.Should().BeEmpty();
+        rendered.Message.ButtonRows.Should().HaveCount(1);
+        rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
+            .Should().ContainInOrder("🔄 Обновить", "➕ Добавить");
         rendered.Fallback.Text.Should().Contain("Активных задач нет");
-        rendered.Fallback.ButtonRows.Should().BeEmpty();
+        rendered.Fallback.ButtonRows.Should().HaveCount(1);
     }
 
     // ===== Фича 010: элементы управления в одном ряду =====
@@ -488,7 +490,7 @@ public sealed class TaskListRendererTests
 
         rendered.Message.ButtonRows.Should().HaveCount(1);
         rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
-            .Should().ContainInOrder("Показать ещё", "🔄 Обновить");
+            .Should().ContainInOrder("Показать ещё", "🔄 Обновить", "➕ Добавить");
     }
 
     [Fact]
@@ -498,7 +500,7 @@ public sealed class TaskListRendererTests
 
         rendered.Message.ButtonRows.Should().HaveCount(1);
         rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
-            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить");
+            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить", "➕ Добавить");
     }
 
     [Fact]
@@ -508,7 +510,7 @@ public sealed class TaskListRendererTests
 
         rendered.Message.ButtonRows.Should().HaveCount(1);
         rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
-            .Should().ContainInOrder("‹ Назад", "🔄 Обновить");
+            .Should().ContainInOrder("‹ Назад", "🔄 Обновить", "➕ Добавить");
     }
 
     [Fact]
@@ -518,7 +520,16 @@ public sealed class TaskListRendererTests
 
         rendered.Message.ButtonRows.Should().HaveCount(1);
         rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
-            .Should().ContainInOrder("🔄 Обновить");
+            .Should().ContainInOrder("🔄 Обновить", "➕ Добавить");
+    }
+
+    [Fact]
+    public void Render_AddButton_HasAddCallback()
+    {
+        var rendered = _renderer.Render(View(PageItems(5)));
+
+        Buttons(rendered.Message).Should().Contain(button =>
+            button.Label == "➕ Добавить" && button.CallbackData == TaskCallbackData.Add);
     }
 
     [Fact]
@@ -528,7 +539,7 @@ public sealed class TaskListRendererTests
 
         var lastRow = rendered.Fallback.ButtonRows[^1];
         lastRow.Select(button => button.Text)
-            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить");
+            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить", "➕ Добавить");
     }
 
     private static List<TaskListItem> PageItems(int count)

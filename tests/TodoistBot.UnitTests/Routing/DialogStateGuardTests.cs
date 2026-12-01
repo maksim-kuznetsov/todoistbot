@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Tasks.Add;
+using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Abstractions;
 using TodoistBot.Domain.Entities;
 using TodoistBot.Domain.Enums;
@@ -16,6 +18,8 @@ public sealed class DialogStateGuardTests
         Substitute.For<ITodoistAuthorizationRequestRepository>();
     private readonly ITodoistBindingRepository _bindingRepository = Substitute.For<ITodoistBindingRepository>();
     private readonly IUserRepository _userRepository = Substitute.For<IUserRepository>();
+    private readonly ITaskAddTargetStore _addTargetStore = Substitute.For<ITaskAddTargetStore>();
+    private readonly IAddTaskFromListHandler _addFromList = Substitute.For<IAddTaskFromListHandler>();
     private readonly ITelegramMessageSender _messageSender = Substitute.For<ITelegramMessageSender>();
     private readonly DialogStateGuard _guard;
 
@@ -25,6 +29,8 @@ public sealed class DialogStateGuardTests
             _requestRepository,
             _bindingRepository,
             _userRepository,
+            _addTargetStore,
+            _addFromList,
             _messageSender,
             NullLogger<DialogStateGuard>.Instance);
     }
@@ -165,7 +171,7 @@ public sealed class DialogStateGuardTests
     [Fact]
     public async Task UnexpectedState_IsReset()
     {
-        var context = CreateContext("текст", DialogState.AwaitingTaskText);
+        var context = CreateContext("текст", (DialogState)99);
 
         var result = await _guard.HandleAsync(context, CancellationToken.None);
 
@@ -175,6 +181,48 @@ public sealed class DialogStateGuardTests
             TelegramUserId.From(42),
             Arg.Is<string>(text => text.Contains("Состояние диалога")),
             Arg.Any<CancellationToken>());
+    }
+
+    // ===== Фича 011: режим добавления задачи из списка =====
+
+    [Fact]
+    public async Task AwaitingTaskText_Text_DelegatesToAddFromListService()
+    {
+        var context = CreateContext("купить молоко", DialogState.AwaitingTaskText);
+
+        var result = await _guard.HandleAsync(context, CancellationToken.None);
+
+        result.Should().NotBeNull();
+        context.User.State.Should().Be(DialogState.AwaitingTaskText);
+        await _addFromList.Received(1).HandleAsync(context, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AwaitingTaskText_Cancel_ClearsTargetAndResetsState()
+    {
+        var context = CreateContext("/cancel", DialogState.AwaitingTaskText);
+
+        var result = await _guard.HandleAsync(context, CancellationToken.None);
+
+        result.Should().NotBeNull();
+        context.User.State.Should().Be(DialogState.None);
+        await _addTargetStore.Received(1).ClearAsync(context.TelegramUserId, Arg.Any<CancellationToken>());
+        await _messageSender.Received(1).SendTextAsync(
+            TelegramUserId.From(42),
+            Arg.Is<string>(text => text.Contains("отменено")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AwaitingTaskText_OtherCommand_ResetsAndContinues()
+    {
+        var context = CreateContext("/help", DialogState.AwaitingTaskText);
+
+        var result = await _guard.HandleAsync(context, CancellationToken.None);
+
+        result.Should().BeNull();
+        context.User.State.Should().Be(DialogState.None);
+        await _addTargetStore.Received(1).ClearAsync(context.TelegramUserId, Arg.Any<CancellationToken>());
     }
 
     private static CommandContext CreateContext(string text, DialogState state)

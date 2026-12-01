@@ -136,4 +136,26 @@ public sealed class TaskCallbackDataTests
         TaskCallbackData.IsTaskCallback(TaskCallbackData.BuildPage(3)).Should().BeTrue();
         TaskCallbackData.IsTaskCallback(TaskCallbackData.Refresh).Should().BeTrue();
     }
+
+    // ===== Фича 011: кнопка добавления задачи из списка =====
+
+    [Fact]
+    public void AddCallback_IsRecognized()
+    {
+        TaskCallbackData.Add.Should().Be("td:tasks:add");
+        TaskCallbackData.Add.Length.Should().BeLessThanOrEqualTo(64);
+        TaskCallbackData.IsAdd(TaskCallbackData.Add).Should().BeTrue();
+        TaskCallbackData.IsTaskCallback(TaskCallbackData.Add).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AddCallback_DoesNotCollideWithOtherCallbacks()
+    {
+        TaskCallbackData.IsAdd(TaskCallbackData.Refresh).Should().BeFalse();
+        TaskCallbackData.IsAdd(TaskCallbackData.More).Should().BeFalse();
+        TaskCallbackData.IsAdd(TaskCallbackData.BuildPage(1)).Should().BeFalse();
+        TaskCallbackData.IsAdd(TaskCallbackData.BuildDone("task-1")).Should().BeFalse();
+        TaskCallbackData.IsAdd(TaskCallbackData.BuildReopen("task-1")).Should().BeFalse();
+        TaskCallbackData.IsRefresh(TaskCallbackData.Add).Should().BeFalse();
+    }
 }

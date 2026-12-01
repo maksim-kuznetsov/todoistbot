@@ -70,6 +70,17 @@ public sealed class HelpCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task HandleAsync_TasksHelpMentionsAddButton()
+    {
+        await _sut.HandleAsync(CreateContext("/help"), CancellationToken.None);
+
+        await _messageSender.Received(1).SendTextAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Is<string>(text => text.Contains("➕ Добавить") && text.Contains("/cancel")),
+            Arg.Any<CancellationToken>());
+    }
+
     private static CommandContext CreateContext(string text)
         => new(TelegramUserId.From(7), text, new User { Id = 1, TelegramUserId = 7 });
 }

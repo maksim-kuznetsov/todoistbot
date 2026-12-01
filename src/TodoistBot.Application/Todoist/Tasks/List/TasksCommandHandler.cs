@@ -69,10 +69,15 @@ public sealed class TasksCommandHandler : ICommandHandler
         var snapshot = execution.Value.Value;
         if (snapshot.Items.Count == 0)
         {
+            // Фича 011: пустой список показывается с кнопками «➕ Добавить» и «🔄 Обновить».
             await _messageSender
-                .SendTextAsync(
+                .SendTextWithCallbackButtonsAsync(
                     context.TelegramUserId,
                     TasksMessages.EmptyInProject(snapshot.ProjectName, snapshot.IsInbox),
+                    [
+                        new TelegramButton(TaskListRenderer.AddButtonLabel, TaskCallbackData.Add),
+                        new TelegramButton(TaskListRenderer.RefreshButtonLabel, TaskCallbackData.Refresh),
+                    ],
                     cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(

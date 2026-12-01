@@ -4,6 +4,7 @@ using FluentAssertions;
 using NSubstitute;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 using TodoistBot.UnitTests.Tasks;
 
@@ -185,6 +186,57 @@ public sealed class TaskIsolationTests
             Arg.Any<CancellationToken>());
         await context.ApiClient.DidNotReceive().GetActiveTasksAsync(
             Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    // ===== Фича 011: добавление из списка изолировано =====
+
+    [Fact]
+    public async Task AddTargetStore_DoesNotReturnAnotherUsersTarget()
+    {
+        var context = new TaskTestContext();
+        await context.AddTargetStore.SetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+
+        var otherUser = await context.AddTargetStore.TakeAsync(TelegramUserId.From(99), CancellationToken.None);
+
+        otherUser.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AddFromList_DoesNotConsumeAnotherUsersTarget()
+    {
+        var context = new TaskTestContext();
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("task-1")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+
+        // Целевое сообщение принадлежит другому пользователю.
+        await context.AddTargetStore.SetAsync(TelegramUserId.From(99), 555, CancellationToken.None);
+        context.ApiClient
+            .CreateTaskAsync("access", "тест", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(TaskTestContext.Task("task-new", "тест")));
+
+        await context.AddFromListService.HandleAsync(
+            context.Context("тест", messageId: 1001),
+            CancellationToken.None);
+
+        // Чужой target не использован и не потреблён.
+        (await context.AddTargetStore.TakeAsync(TelegramUserId.From(99), CancellationToken.None))
+            .Should().Be(555);
+        // Обновляется собственный последний список пользователя.
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 }

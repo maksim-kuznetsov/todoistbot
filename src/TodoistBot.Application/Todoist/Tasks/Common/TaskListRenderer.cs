@@ -19,7 +19,8 @@ public sealed class TaskListRenderer
     private const string DueSeparator = "·";
     private const string BackButtonLabel = "‹ Назад";
     private const string MoreButtonLabel = "Показать ещё";
-    private const string RefreshButtonLabel = "🔄 Обновить";
+    public const string RefreshButtonLabel = "🔄 Обновить";
+    public const string AddButtonLabel = "➕ Добавить";
     private readonly TaskManagementOptions _options;
 
     public TaskListRenderer(IOptions<TaskManagementOptions> options)
@@ -247,6 +248,7 @@ public sealed class TaskListRenderer
         }
 
         controlButtons.Add(new TelegramRichButton(RefreshButtonLabel, TaskCallbackData.Refresh));
+        controlButtons.Add(new TelegramRichButton(AddButtonLabel, TaskCallbackData.Add));
 
         var buttonRows = new List<TelegramRichButtonRow>
         {
@@ -262,15 +264,23 @@ public sealed class TaskListRenderer
     }
 
     /// <summary>
-    /// Сообщение-уведомление без кнопок (фича 009): используется, когда после обновления список стал пустым
-    /// (в том же сообщении показывается текст об отсутствии задач + /add//project).
+    /// Сообщение-уведомление (фича 009): используется, когда после обновления список стал пустым
+    /// (в том же сообщении показывается текст об отсутствии задач). Фича 011: с кнопками
+    /// «➕ Добавить» и «🔄 Обновить», чтобы добавлять задачи без команды.
     /// </summary>
     public RenderedTaskList RenderNotice(string text)
     {
+        var controlButtons = new List<TelegramRichButton>
+        {
+            new(RefreshButtonLabel, TaskCallbackData.Refresh),
+            new(AddButtonLabel, TaskCallbackData.Add),
+        };
         var message = new TelegramRichMessage(
             [new TelegramRichParagraph([new TelegramRichText(text)])],
-            Array.Empty<TelegramRichButtonRow>());
-        var fallback = new TelegramRichFallback(text, Array.Empty<IReadOnlyList<TelegramButton>>());
+            [new TelegramRichButtonRow(controlButtons)]);
+        var fallback = new TelegramRichFallback(
+            text,
+            [controlButtons.Select(button => new TelegramButton(button.Label, button.CallbackData)).ToList()]);
         return new RenderedTaskList(message, fallback);
     }
 

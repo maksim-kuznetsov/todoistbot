@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddSingleton<ITodoistTokenProtector, DataProtectionTodoistTokenProtector>();
         services.AddMemoryCache();
         services.AddSingleton<ITaskListViewStore, MemoryTaskListViewStore>();
+        services.AddSingleton<ITaskAddTargetStore, MemoryTaskAddTargetStore>();
 
         services.AddHttpClient<ITodoistOAuthClient, TodoistOAuthClient>(client =>
         {

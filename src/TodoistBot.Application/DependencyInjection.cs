@@ -41,6 +41,8 @@ public static class DependencyInjection
         services.AddScoped<TodoistTaskAccess>();
         services.AddScoped<TasksPageCallbackHandler>();
         services.AddScoped<TasksRefreshCallbackHandler>();
+        services.AddScoped<TasksAddCallbackHandler>();
+        services.AddScoped<IAddTaskFromListHandler, AddTaskFromListService>();
         services.AddScoped<CompleteTaskCallbackHandler>();
         services.AddScoped<ProjectSelectionService>();
         services.AddScoped<ProjectSelectionCallbackHandler>();

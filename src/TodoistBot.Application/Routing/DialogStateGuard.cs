@@ -2,6 +2,8 @@ namespace TodoistBot.Application.Routing;
 
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Todoist.Tasks.Add;
+using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Abstractions;
 using TodoistBot.Domain.Enums;
 using TodoistBot.Domain.Results;
@@ -26,6 +28,8 @@ public sealed class DialogStateGuard
     private readonly ITodoistAuthorizationRequestRepository _requestRepository;
     private readonly ITodoistBindingRepository _bindingRepository;
     private readonly IUserRepository _userRepository;
+    private readonly ITaskAddTargetStore _addTargetStore;
+    private readonly IAddTaskFromListHandler _addFromList;
     private readonly ITelegramMessageSender _messageSender;
     private readonly ILogger<DialogStateGuard> _logger;
 
@@ -33,12 +37,16 @@ public sealed class DialogStateGuard
         ITodoistAuthorizationRequestRepository requestRepository,
         ITodoistBindingRepository bindingRepository,
         IUserRepository userRepository,
+        ITaskAddTargetStore addTargetStore,
+        IAddTaskFromListHandler addFromList,
         ITelegramMessageSender messageSender,
         ILogger<DialogStateGuard> logger)
     {
         _requestRepository = requestRepository;
         _bindingRepository = bindingRepository;
         _userRepository = userRepository;
+        _addTargetStore = addTargetStore;
+        _addFromList = addFromList;
         _messageSender = messageSender;
         _logger = logger;
     }
@@ -63,8 +71,37 @@ public sealed class DialogStateGuard
                 .ConfigureAwait(false),
             DialogState.AwaitingUnlinkConfirmation => await HandleUnlinkAsync(context, cancellationToken)
                 .ConfigureAwait(false),
+            DialogState.AwaitingTaskText => await HandleAwaitingTaskTextAsync(context, cancellationToken)
+                .ConfigureAwait(false),
             _ => await HandleUnexpectedAsync(context, cancellationToken).ConfigureAwait(false),
         };
+    }
+
+    /// <summary>
+    /// Режим добавления задачи из списка (фича 011): обычный текст — текст задачи; «/cancel» —
+    /// отмена; другая команда — сброс режима и обычная обработка.
+    /// </summary>
+    private async Task<Result?> HandleAwaitingTaskTextAsync(
+        CommandContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Command == BotCommands.Cancel)
+        {
+            await _addTargetStore.ClearAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+            await ResetStateAsync(context, cancellationToken).ConfigureAwait(false);
+            await SendAsync(context, AddMessages.AddCancelled, cancellationToken).ConfigureAwait(false);
+            return Result.Success();
+        }
+
+        if (context.Command is not null)
+        {
+            await _addTargetStore.ClearAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+            await ResetStateAsync(context, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+
+        await _addFromList.HandleAsync(context, cancellationToken).ConfigureAwait(false);
+        return Result.Success();
     }
 
     private async Task<Result?> HandleAuthorizationAsync(
