@@ -194,15 +194,17 @@ internal sealed class TaskTestContext
         int priority = 1,
         TodoistDue? due = null,
         bool checkedValue = false,
-        DateTimeOffset? addedAt = null)
-        => new(id, content, projectId, priority, due, checkedValue, IsDeleted: false, AddedAt: addedAt);
+        DateTimeOffset? addedAt = null,
+        string? parentId = null)
+        => new(id, content, projectId, priority, due, checkedValue, IsDeleted: false, AddedAt: addedAt, ParentId: parentId);
 
     public static TaskListItem Item(
         string id,
         string title = "Задача",
         int prioritySortKey = 4,
         DateTime? dueSortKey = null,
-        bool isCompleted = false)
+        bool isCompleted = false,
+        int depth = 0)
         => new(
             id,
             title,
@@ -210,7 +212,8 @@ internal sealed class TaskTestContext
             dueSortKey,
             prioritySortKey <= 2,
             prioritySortKey,
-            isCompleted);
+            isCompleted,
+            depth);
 
     private static TodoistBinding CreateBinding(bool active, DateTimeOffset now)
         => new()

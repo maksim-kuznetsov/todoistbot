@@ -26,43 +26,122 @@ public sealed class TaskListRenderer
     public IReadOnlyList<TaskListItem> MapAndSort(IEnumerable<TodoistTask> tasks)
     {
         var candidates = new List<Candidate>();
+        var byId = new Dictionary<string, Candidate>(StringComparer.Ordinal);
 
         foreach (var task in tasks)
         {
-            if (task.Checked || task.IsDeleted || string.IsNullOrWhiteSpace(task.Id))
+            if (task.Checked || task.IsDeleted || string.IsNullOrWhiteSpace(task.Id) || byId.ContainsKey(task.Id))
             {
                 continue;
             }
 
             var (dueText, dueSortKey) = FormatDue(task.Due);
             var prioritySortKey = 5 - Math.Clamp(task.Priority, 1, 4);
+            var parentId = string.IsNullOrWhiteSpace(task.ParentId) ? null : task.ParentId.Trim();
 
-            candidates.Add(new Candidate(
+            var candidate = new Candidate(
                 task.Id,
                 task.Content ?? string.Empty,
                 dueText,
                 dueSortKey,
                 IsHighPriority(prioritySortKey),
                 prioritySortKey,
-                task.AddedAt));
+                task.AddedAt,
+                parentId);
+
+            candidates.Add(candidate);
+            byId[task.Id] = candidate;
         }
 
-        candidates.Sort(CompareCandidates);
+        // Карта parentId → дети; корни — задачи без присутствующего родителя (включая самородителя).
+        var children = new Dictionary<string, List<Candidate>>(StringComparer.Ordinal);
+        var roots = new List<Candidate>();
 
-        var items = new List<TaskListItem>(candidates.Count);
         foreach (var candidate in candidates)
         {
-            items.Add(new TaskListItem(
-                candidate.TaskId,
-                candidate.Title,
-                candidate.DueText,
-                candidate.DueSortKey,
-                candidate.IsBold,
-                candidate.PrioritySortKey,
-                IsCompleted: false));
+            var parentId = candidate.ParentId;
+            var hasPresentParent = parentId is not null
+                && !string.Equals(parentId, candidate.TaskId, StringComparison.Ordinal)
+                && byId.ContainsKey(parentId);
+
+            if (hasPresentParent)
+            {
+                if (!children.TryGetValue(parentId!, out var siblings))
+                {
+                    siblings = new List<Candidate>();
+                    children[parentId!] = siblings;
+                }
+
+                siblings.Add(candidate);
+            }
+            else
+            {
+                roots.Add(candidate);
+            }
+        }
+
+        foreach (var siblings in children.Values)
+        {
+            siblings.Sort(CompareCandidates);
+        }
+
+        roots.Sort(CompareCandidates);
+
+        var items = new List<TaskListItem>(candidates.Count);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var root in roots)
+        {
+            AppendSubtree(root, depth: 0, children, visited, items);
+        }
+
+        // Защита от циклов/самородителя: недостигнутые из корней узлы детерминированно
+        // добавляются как корни — задачи не теряются, обход не зацикливается.
+        if (visited.Count < candidates.Count)
+        {
+            var remaining = candidates
+                .Where(candidate => !visited.Contains(candidate.TaskId))
+                .ToList();
+            remaining.Sort(CompareCandidates);
+
+            foreach (var node in remaining)
+            {
+                AppendSubtree(node, depth: 0, children, visited, items);
+            }
         }
 
         return items;
+    }
+
+    private static void AppendSubtree(
+        Candidate node,
+        int depth,
+        IReadOnlyDictionary<string, List<Candidate>> children,
+        HashSet<string> visited,
+        List<TaskListItem> items)
+    {
+        if (!visited.Add(node.TaskId))
+        {
+            return;
+        }
+
+        items.Add(new TaskListItem(
+            node.TaskId,
+            node.Title,
+            node.DueText,
+            node.DueSortKey,
+            node.IsBold,
+            node.PrioritySortKey,
+            IsCompleted: false,
+            Depth: depth));
+
+        if (children.TryGetValue(node.TaskId, out var childList))
+        {
+            foreach (var child in childList)
+            {
+                AppendSubtree(child, depth + 1, children, visited, items);
+            }
+        }
     }
 
     public RenderedTaskList Render(TaskListView view)
@@ -106,15 +185,21 @@ public sealed class TaskListRenderer
             var (checkbox, callbackData) = item.IsCompleted
                 ? ("☑️", TaskCallbackData.BuildReopen(item.TaskId))
                 : ("⬜", TaskCallbackData.BuildDone(item.TaskId));
+            var indent = IndentText(item.Depth);
 
-            // Чекбокс — инлайн-действие в строке: ⬜ завершает задачу, ☑️ возвращает её. Без номера и приоритета-эмодзи.
-            paragraphs.Add(new TelegramRichParagraph(
-            [
-                new TelegramRichAction(checkbox, callbackData, TelegramButtonStyle.Link),
-                new TelegramRichText(" "),
-                item.IsBold ? new TelegramRichBold(line) : (ITelegramRichInline)new TelegramRichText(line),
-            ]));
-            fallbackText.Append('\n').Append(checkbox).Append(' ').Append(line);
+            // Чекбокс — инлайн-действие в строке: ⬜ завершает задачу, ☑️ возвращает её.
+            // Отступ (неразрывные пробелы) передаёт уровень вложенности подзадачи; у корней его нет.
+            var inlines = new List<ITelegramRichInline>(4);
+            if (indent.Length > 0)
+            {
+                inlines.Add(new TelegramRichText(indent));
+            }
+
+            inlines.Add(new TelegramRichAction(checkbox, callbackData, TelegramButtonStyle.Link));
+            inlines.Add(new TelegramRichText(" "));
+            inlines.Add(item.IsBold ? new TelegramRichBold(line) : (ITelegramRichInline)new TelegramRichText(line));
+            paragraphs.Add(new TelegramRichParagraph(inlines));
+            fallbackText.Append('\n').Append(indent).Append(checkbox).Append(' ').Append(line);
 
             var fallbackLabel = $"{checkbox} {Truncate(title, FallbackButtonTitleLimit)}";
             currentRow.Add(new TelegramButton(fallbackLabel, callbackData));
@@ -143,6 +228,19 @@ public sealed class TaskListRenderer
     }
 
     private static bool IsHighPriority(int prioritySortKey) => prioritySortKey <= 2;
+
+    /// <summary>Отступ строки: неразрывные пробелы по уровню вложенности (с ограничением MaxIndentDepth).</summary>
+    private string IndentText(int depth)
+    {
+        if (depth <= 0)
+        {
+            return string.Empty;
+        }
+
+        var clampedDepth = Math.Min(depth, Math.Max(0, _options.MaxIndentDepth));
+        var count = clampedDepth * Math.Max(0, _options.TreeIndentSize);
+        return count <= 0 ? string.Empty : new string('\u00A0', count);
+    }
 
     private static (string Text, DateTime? SortKey) FormatDue(TodoistDue? due)
     {
@@ -280,5 +378,6 @@ public sealed class TaskListRenderer
         DateTime? DueSortKey,
         bool IsBold,
         int PrioritySortKey,
-        DateTimeOffset? AddedAt);
+        DateTimeOffset? AddedAt,
+        string? ParentId);
 }

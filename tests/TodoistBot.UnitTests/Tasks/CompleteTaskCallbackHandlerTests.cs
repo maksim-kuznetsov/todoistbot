@@ -345,6 +345,79 @@ public sealed class CompleteTaskCallbackHandlerTests
         view.Value.Items.Single(item => item.TaskId == "task-1").IsCompleted.Should().BeTrue();
     }
 
+    // ===== Фича 008: действия в дереве (задача любого уровня) =====
+
+    [Fact]
+    public async Task Complete_NestedSubtask_ClosesOnlyThatTaskAndPreservesDepth()
+    {
+        var context = new TaskTestContext();
+        var items = new[]
+        {
+            TaskTestContext.Item("parent", "Родитель"),
+            TaskTestContext.Item("child", "Подзадача", depth: 1),
+        };
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            items);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+        context.ApiClient.CloseTaskAsync("access", "child", Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildDone("child")),
+            CancellationToken.None);
+
+        await context.ApiClient.Received(1).CloseTaskAsync("access", "child", Arg.Any<CancellationToken>());
+        await context.ApiClient.DidNotReceive().CloseTaskAsync("access", "parent", Arg.Any<CancellationToken>());
+        var saved = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        var child = saved.Value.Items.Single(item => item.TaskId == "child");
+        child.IsCompleted.Should().BeTrue();
+        child.Depth.Should().Be(1);
+        saved.Value.Items.Single(item => item.TaskId == "parent").IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Complete_ParentWithActiveChildren_KeepsChildrenInView()
+    {
+        var context = new TaskTestContext();
+        var items = new[]
+        {
+            TaskTestContext.Item("parent", "Родитель"),
+            TaskTestContext.Item("child", "Подзадача", depth: 1),
+        };
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            items);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+        context.ApiClient.CloseTaskAsync("access", "parent", Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildDone("parent")),
+            CancellationToken.None);
+
+        var saved = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        saved.Value.Items.Should().HaveCount(2);
+        saved.Value.Items.Single(item => item.TaskId == "parent").IsCompleted.Should().BeTrue();
+        var child = saved.Value.Items.Single(item => item.TaskId == "child");
+        child.IsCompleted.Should().BeFalse();
+        child.Depth.Should().Be(1);
+    }
+
     private static async Task SeedViewAsync(
         TaskTestContext context,
         bool completedFirst,

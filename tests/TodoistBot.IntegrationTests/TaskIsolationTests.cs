@@ -38,6 +38,30 @@ public sealed class TaskIsolationTests : IntegrationTestBase
             .Should().BeEmpty();
     }
 
+    [IntegrationFact]
+    public async Task Tasks_TwoUsers_TreesAreIsolated()
+    {
+        var userA = await SeedUserAsync(9503);
+        var userB = await SeedUserAsync(9504);
+        await SeedBindingAsync(userA, accessToken: "token-a2", refreshToken: "refresh-a2");
+        await SeedBindingAsync(userB, accessToken: "token-b2", refreshToken: "refresh-b2");
+
+        ConfigureNestedTasks("token-a2", "p-a", "Родитель A", "c-a", "Дочерняя A");
+        ConfigureNestedTasks("token-b2", "p-b", "Родитель B", "c-b", "Дочерняя B");
+        ConfigureProjects();
+
+        await RouteMessageAsync(9503, "/tasks");
+        await RouteMessageAsync(9504, "/tasks");
+
+        var messageA = Sender.RichMessages.Last(item => item.UserId.Value == 9503);
+        var messageB = Sender.RichMessages.Last(item => item.UserId.Value == 9504);
+
+        messageA.Text.Should().Contain("Родитель A").And.Contain("Дочерняя A").And.NotContain("Родитель B");
+        messageB.Text.Should().Contain("Родитель B").And.Contain("Дочерняя B").And.NotContain("Родитель A");
+        messageA.Text.Split('\n').Single(line => line.Contains("Дочерняя A"))
+            .Should().Contain("\u00A0\u00A0");
+    }
+
     private void ConfigureTasks(string accessToken, string taskId, string content)
     {
         WireMock
@@ -59,6 +83,51 @@ public sealed class TaskIsolationTests : IntegrationTestBase
                             ["priority"] = 1,
                             ["checked"] = false,
                             ["is_deleted"] = false,
+                            ["due"] = null,
+                        },
+                    },
+                    ["next_cursor"] = null!,
+                }));
+    }
+
+    private void ConfigureNestedTasks(
+        string accessToken,
+        string parentId,
+        string parentContent,
+        string childId,
+        string childContent)
+    {
+        WireMock
+            .Given(Request.Create()
+                .WithPath("/api/v1/tasks")
+                .UsingGet()
+                .WithHeader("Authorization", $"Bearer {accessToken}"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["results"] = new[]
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["id"] = parentId,
+                            ["content"] = parentContent,
+                            ["project_id"] = "inbox",
+                            ["priority"] = 1,
+                            ["checked"] = false,
+                            ["is_deleted"] = false,
+                            ["parent_id"] = null,
+                            ["due"] = null,
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["id"] = childId,
+                            ["content"] = childContent,
+                            ["project_id"] = "inbox",
+                            ["priority"] = 1,
+                            ["checked"] = false,
+                            ["is_deleted"] = false,
+                            ["parent_id"] = parentId,
                             ["due"] = null,
                         },
                     },

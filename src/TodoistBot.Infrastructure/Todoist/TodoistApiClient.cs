@@ -502,7 +502,8 @@ public sealed class TodoistApiClient : ITodoistApiClient
             due,
             dto.Checked,
             dto.IsDeleted,
-            dto.AddedAt);
+            dto.AddedAt,
+            string.IsNullOrWhiteSpace(dto.ParentId) ? null : dto.ParentId);
     }
 
     private sealed class PaginatedDto<T>
@@ -544,6 +545,9 @@ public sealed class TodoistApiClient : ITodoistApiClient
 
         [JsonPropertyName("added_at")]
         public DateTimeOffset? AddedAt { get; init; }
+
+        [JsonPropertyName("parent_id")]
+        public string? ParentId { get; init; }
 
         [JsonPropertyName("due")]
         public DueDto? Due { get; init; }

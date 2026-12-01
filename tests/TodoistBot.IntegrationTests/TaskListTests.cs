@@ -13,13 +13,13 @@ public sealed class TaskListTests : IntegrationTestBase
     {
         var user = await SeedUserAsync(9201);
         await SeedBindingAsync(user);
-        ConfigureTasks(12);
+        ConfigureTasks(25);
         ConfigureProjects();
 
         await RouteMessageAsync(9201, "/tasks");
 
         var first = Sender.RichMessages.Last(message => message.UserId.Value == 9201);
-        first.Text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10");
+        first.Text.Should().Contain("Задачи: 25").And.Contain("Показаны 1–20");
         first.ButtonRows.SelectMany(row => row)
             .Should().Contain(button => button.Text == "Показать ещё");
 
@@ -28,7 +28,7 @@ public sealed class TaskListTests : IntegrationTestBase
         await RouteCallbackAsync(9201, more.CallbackData, first.MessageId);
 
         var edit = Sender.RichEdits.Last(message => message.UserId.Value == 9201);
-        edit.Text.Should().Contain("Показаны 11–12").And.Contain("Задача 11");
+        edit.Text.Should().Contain("Показаны 21–25").And.Contain("Задача 21");
         edit.ButtonRows.SelectMany(row => row)
             .Should().NotContain(button => button.Text == "Показать ещё");
     }
@@ -93,6 +93,39 @@ public sealed class TaskListTests : IntegrationTestBase
                 }));
     }
 
+    [IntegrationFact]
+    public async Task Tasks_NestedTasks_AreShownAsTree()
+    {
+        var user = await SeedUserAsync(9204);
+        await SeedBindingAsync(user);
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["results"] = new[]
+                    {
+                        TaskJson("parent", "Родитель", "inbox", 1, null),
+                        TaskJson("child", "Подзадача", "inbox", 1, null, parentId: "parent"),
+                    },
+                    ["next_cursor"] = null!,
+                }));
+        ConfigureProjects();
+
+        await RouteMessageAsync(9204, "/tasks");
+
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9204);
+        var lines = message.Text.Split('\n');
+        var parentLine = lines.Single(line => line.Contains("Родитель"));
+        var childLine = lines.Single(line => line.Contains("Подзадача"));
+
+        parentLine.Should().NotContain("\u00A0");
+        childLine.Should().Contain("\u00A0\u00A0");
+        message.Text.IndexOf("Подзадача", StringComparison.Ordinal)
+            .Should().BeGreaterThan(message.Text.IndexOf("Родитель", StringComparison.Ordinal));
+    }
+
     private void ConfigureProjects()
     {
         WireMock
@@ -125,7 +158,8 @@ public sealed class TaskListTests : IntegrationTestBase
         string content,
         string projectId,
         int priority,
-        string? dueDate)
+        string? dueDate,
+        string? parentId = null)
         => new()
         {
             ["id"] = id,
@@ -134,6 +168,7 @@ public sealed class TaskListTests : IntegrationTestBase
             ["priority"] = priority,
             ["checked"] = false,
             ["is_deleted"] = false,
+            ["parent_id"] = parentId,
             ["due"] = dueDate is null
                 ? null
                 : new Dictionary<string, object?>
