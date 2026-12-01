@@ -16,6 +16,10 @@ public sealed class TaskListRenderer
 {
     private const int ProjectNameDisplayLimit = 80;
     private const int FallbackButtonTitleLimit = 40;
+    private const string DueSeparator = "·";
+    private const string BackButtonLabel = "‹ Назад";
+    private const string MoreButtonLabel = "Показать ещё";
+    private const string RefreshButtonLabel = "🔄 Обновить";
     private readonly TaskManagementOptions _options;
 
     public TaskListRenderer(IOptions<TaskManagementOptions> options)
@@ -148,7 +152,9 @@ public sealed class TaskListRenderer
     {
         var total = view.Items.Count;
         var pageSize = Math.Max(1, _options.PageSize);
-        var startIndex = view.PageIndex * pageSize;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var safePage = Math.Clamp(view.PageIndex, 0, totalPages - 1);
+        var startIndex = safePage * pageSize;
         var pageItems = view.Items
             .Skip(startIndex)
             .Take(pageSize)
@@ -181,7 +187,7 @@ public sealed class TaskListRenderer
         {
             var item = pageItems[index];
             var title = Truncate(Normalize(item.Title), _options.MaxTitleLength);
-            var line = $"{title} · {Normalize(item.DueText)}";
+            var due = Normalize(item.DueText);
             var (checkbox, callbackData) = item.IsCompleted
                 ? ("☑️", TaskCallbackData.BuildReopen(item.TaskId))
                 : ("⬜", TaskCallbackData.BuildDone(item.TaskId));
@@ -189,7 +195,8 @@ public sealed class TaskListRenderer
 
             // Чекбокс — инлайн-действие в строке: ⬜ завершает задачу, ☑️ возвращает её.
             // Отступ (неразрывные пробелы) передаёт уровень вложенности подзадачи; у корней его нет.
-            var inlines = new List<ITelegramRichInline>(4);
+            // Фича 009: название — основной акцент (жирный для P1/P2), срок — второстепенный (TelegramRichMuted).
+            var inlines = new List<ITelegramRichInline>(5);
             if (indent.Length > 0)
             {
                 inlines.Add(new TelegramRichText(indent));
@@ -197,9 +204,20 @@ public sealed class TaskListRenderer
 
             inlines.Add(new TelegramRichAction(checkbox, callbackData, TelegramButtonStyle.Link));
             inlines.Add(new TelegramRichText(" "));
-            inlines.Add(item.IsBold ? new TelegramRichBold(line) : (ITelegramRichInline)new TelegramRichText(line));
+            inlines.Add(item.IsBold ? new TelegramRichBold(title) : (ITelegramRichInline)new TelegramRichText(title));
+            inlines.Add(new TelegramRichText($" {DueSeparator} "));
+            inlines.Add(new TelegramRichMuted(due));
             paragraphs.Add(new TelegramRichParagraph(inlines));
-            fallbackText.Append('\n').Append(indent).Append(checkbox).Append(' ').Append(line);
+            fallbackText
+                .Append('\n')
+                .Append(indent)
+                .Append(checkbox)
+                .Append(' ')
+                .Append(title)
+                .Append(' ')
+                .Append(DueSeparator)
+                .Append(' ')
+                .Append(due);
 
             var fallbackLabel = $"{checkbox} {Truncate(title, FallbackButtonTitleLimit)}";
             currentRow.Add(new TelegramButton(fallbackLabel, callbackData));
@@ -215,15 +233,45 @@ public sealed class TaskListRenderer
             fallbackButtons.Add(currentRow);
         }
 
+        // Фича 009: навигация «‹ Назад»/«Показать ещё» по абсолютной странице и кнопка «Обновить».
         var buttonRows = new List<TelegramRichButtonRow>();
-        if (lastNumber < total)
+        var navButtons = new List<TelegramRichButton>();
+        if (safePage > 0)
         {
-            buttonRows.Add(new TelegramRichButtonRow([new TelegramRichButton("Показать ещё", TaskCallbackData.More)]));
-            fallbackButtons.Add([new TelegramButton("Показать ещё", TaskCallbackData.More)]);
+            navButtons.Add(new TelegramRichButton(BackButtonLabel, TaskCallbackData.BuildPage(safePage - 1)));
         }
+
+        if (safePage < totalPages - 1)
+        {
+            navButtons.Add(new TelegramRichButton(MoreButtonLabel, TaskCallbackData.BuildPage(safePage + 1)));
+        }
+
+        if (navButtons.Count > 0)
+        {
+            buttonRows.Add(new TelegramRichButtonRow(navButtons));
+            fallbackButtons.Add(navButtons
+                .Select(button => new TelegramButton(button.Label, button.CallbackData))
+                .ToList());
+        }
+
+        buttonRows.Add(new TelegramRichButtonRow([new TelegramRichButton(RefreshButtonLabel, TaskCallbackData.Refresh)]));
+        fallbackButtons.Add([new TelegramButton(RefreshButtonLabel, TaskCallbackData.Refresh)]);
 
         var message = new TelegramRichMessage(paragraphs, buttonRows);
         var fallback = new TelegramRichFallback(fallbackText.ToString(), fallbackButtons);
+        return new RenderedTaskList(message, fallback);
+    }
+
+    /// <summary>
+    /// Сообщение-уведомление без кнопок (фича 009): используется, когда после обновления список стал пустым
+    /// (в том же сообщении показывается текст об отсутствии задач + /add//project).
+    /// </summary>
+    public RenderedTaskList RenderNotice(string text)
+    {
+        var message = new TelegramRichMessage(
+            [new TelegramRichParagraph([new TelegramRichText(text)])],
+            Array.Empty<TelegramRichButtonRow>());
+        var fallback = new TelegramRichFallback(text, Array.Empty<IReadOnlyList<TelegramButton>>());
         return new RenderedTaskList(message, fallback);
     }
 

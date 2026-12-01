@@ -172,6 +172,9 @@ internal static class RichMessageText
                     case TelegramRichBold bold:
                         builder.Append(bold.Text);
                         break;
+                    case TelegramRichMuted muted:
+                        builder.Append(muted.Text);
+                        break;
                 }
             }
 

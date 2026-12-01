@@ -348,6 +348,10 @@ public sealed class TasksCommandHandlerTests
                 {
                     builder.Append(bold.Text);
                 }
+                else if (inline is TelegramRichMuted muted)
+                {
+                    builder.Append(muted.Text);
+                }
             }
 
             builder.Append('\n');

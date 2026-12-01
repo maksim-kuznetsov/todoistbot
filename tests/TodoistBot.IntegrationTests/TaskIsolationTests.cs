@@ -62,6 +62,27 @@ public sealed class TaskIsolationTests : IntegrationTestBase
             .Should().Contain("\u00A0\u00A0");
     }
 
+    [IntegrationFact]
+    public async Task Tasks_Refresh_ForeignMessage_IsRejected()
+    {
+        var userA = await SeedUserAsync(9505);
+        var userB = await SeedUserAsync(9506);
+        await SeedBindingAsync(userA, accessToken: "token-a3", refreshToken: "refresh-a3");
+        await SeedBindingAsync(userB, accessToken: "token-b3", refreshToken: "refresh-b3");
+
+        ConfigureTasks("token-a3", "task-a", "Задача A");
+        ConfigureTasks("token-b3", "task-b", "Задача B");
+        ConfigureProjects();
+
+        await RouteMessageAsync(9505, "/tasks");
+
+        var messageA = Sender.RichMessages.Last(item => item.UserId.Value == 9505);
+        var refreshA = messageA.ButtonRows.SelectMany(row => row).Single(button => button.Text == "🔄 Обновить");
+        await RouteCallbackAsync(9506, refreshA.CallbackData, messageA.MessageId);
+
+        Sender.Answers.Should().Contain(answer => answer.Text.Contains("устарел"));
+    }
+
     private void ConfigureTasks(string accessToken, string taskId, string content)
     {
         WireMock

@@ -1,6 +1,7 @@
 namespace TodoistBot.Application.Todoist.Tasks.Common;
 
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Domain.Results;
 
 /// <summary>Коды и русские сообщения ожидаемых ошибок управления задачами.</summary>
@@ -71,4 +72,45 @@ public static class TaskErrors
 
     public static Error FromRefresh(Error error)
         => error.Code == TodoistErrors.RelinkRequired.Code ? TodoistErrors.RelinkRequired : error;
+
+    /// <summary>
+    /// Единое пользовательское RU-сообщение для ошибок сценариев списка задач (фичи 009):
+    /// отображает ожидаемые ошибки доступа/доступности Todoist на понятный текст.
+    /// </summary>
+    public static string ToUserMessage(Error error)
+    {
+        if (error.Code == TodoistErrors.NotLinked.Code)
+        {
+            return TodoistErrors.NotLinked.Message;
+        }
+
+        if (error.Code == TodoistErrors.UnauthorizedCode
+            || error.Code == TodoistErrors.RelinkRequired.Code)
+        {
+            return TodoistErrors.RelinkRequired.Message;
+        }
+
+        if (error.Code == InsufficientScope.Code)
+        {
+            return InsufficientScope.Message;
+        }
+
+        if (error.Code == TodoistErrors.RateLimited.Code)
+        {
+            return TodoistErrors.RateLimited.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
+        {
+            return ProjectErrors.ProjectUnavailable.Message;
+        }
+
+        if (error.Code == ListUnavailable.Code
+            || error.Code == OperationTimeoutCode)
+        {
+            return ListUnavailable.Message;
+        }
+
+        return error.Message;
+    }
 }

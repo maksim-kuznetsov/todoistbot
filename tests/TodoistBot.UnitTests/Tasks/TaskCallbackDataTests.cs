@@ -81,4 +81,59 @@ public sealed class TaskCallbackDataTests
 
         action.Should().Throw<ArgumentException>();
     }
+
+    // ===== Фича 009: навигация по страницам и обновление =====
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(42)]
+    public void PageCallback_RoundTripsIndex_AndIsRecognized(int pageIndex)
+    {
+        var data = TaskCallbackData.BuildPage(pageIndex);
+
+        data.Length.Should().BeLessThanOrEqualTo(64);
+        data.Should().StartWith("td:tasks:page:");
+        TaskCallbackData.IsPage(data).Should().BeTrue();
+        TaskCallbackData.TryParsePage(data, out var parsed).Should().BeTrue();
+        parsed.Should().Be(pageIndex);
+    }
+
+    [Fact]
+    public void BuildPage_RejectsNegativeIndex()
+    {
+        var action = () => TaskCallbackData.BuildPage(-1);
+
+        action.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [InlineData("td:tasks:page:")]
+    [InlineData("td:tasks:page:-1")]
+    [InlineData("td:tasks:page:x")]
+    [InlineData("td:tasks:page:1x")]
+    [InlineData("td:tasks:more")]
+    [InlineData("")]
+    public void InvalidPageCallbacks_AreRejected(string data)
+    {
+        TaskCallbackData.IsPage(data).Should().BeFalse();
+        TaskCallbackData.TryParsePage(data, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RefreshCallback_IsRecognized()
+    {
+        TaskCallbackData.Refresh.Should().Be("td:tasks:refresh");
+        TaskCallbackData.Refresh.Length.Should().BeLessThanOrEqualTo(64);
+        TaskCallbackData.IsRefresh(TaskCallbackData.Refresh).Should().BeTrue();
+        TaskCallbackData.IsRefresh(TaskCallbackData.More).Should().BeFalse();
+        TaskCallbackData.IsRefresh(TaskCallbackData.BuildPage(1)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void PageAndRefreshCallbacks_AreTaskCallbacks()
+    {
+        TaskCallbackData.IsTaskCallback(TaskCallbackData.BuildPage(3)).Should().BeTrue();
+        TaskCallbackData.IsTaskCallback(TaskCallbackData.Refresh).Should().BeTrue();
+    }
 }

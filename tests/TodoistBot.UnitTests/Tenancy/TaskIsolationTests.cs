@@ -2,6 +2,7 @@ namespace TodoistBot.UnitTests.Tenancy;
 
 using FluentAssertions;
 using NSubstitute;
+using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.ValueObjects;
 using TodoistBot.UnitTests.Tasks;
@@ -76,5 +77,64 @@ public sealed class TaskIsolationTests
             CancellationToken.None);
 
         otherMessage.IsFailure.Should().BeTrue();
+    }
+
+    // ===== Фича 009: навигация и обновление изолированы =====
+
+    [Fact]
+    public async Task Page_WithForeignMessageId_ReportsExpired()
+    {
+        var context = new TaskTestContext();
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            123,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("own-task")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+
+        await context.PageHandler.HandleAsync(
+            context.Profile(),
+            new TelegramCallback("callback-id", TaskCallbackData.BuildPage(1), 456),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            TaskErrors.ViewExpired.Message,
+            Arg.Any<CancellationToken>());
+        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<int>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Refresh_WithForeignMessageId_ReportsExpired()
+    {
+        var context = new TaskTestContext();
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            123,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("own-task")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+
+        await context.RefreshHandler.HandleAsync(
+            context.Profile(),
+            new TelegramCallback("callback-id", TaskCallbackData.Refresh, 456),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            TaskErrors.ViewExpired.Message,
+            Arg.Any<CancellationToken>());
+        await context.ApiClient.DidNotReceive().GetActiveTasksAsync(
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
     }
 }

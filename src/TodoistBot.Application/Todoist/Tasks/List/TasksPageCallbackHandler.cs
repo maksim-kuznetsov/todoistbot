@@ -7,7 +7,11 @@ using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
-/// <summary>Обработка кнопки «Показать ещё».</summary>
+/// <summary>
+/// Обработка навигации по страницам списка: «‹ Назад» и «Показать ещё» (фича 009).
+/// Переход идёт по абсолютной целевой странице; порядок и отступы сохраняются,
+/// сообщение обновляется на месте. Legacy <c>td:tasks:more</c> трактуется как следующая страница.
+/// </summary>
 public sealed class TasksPageCallbackHandler
 {
     private readonly ITaskListViewStore _viewStore;
@@ -34,7 +38,7 @@ public sealed class TasksPageCallbackHandler
     }
 
     public static bool CanHandle(string callbackData)
-        => TaskCallbackData.IsMore(callbackData);
+        => TaskCallbackData.IsPage(callbackData) || TaskCallbackData.IsMore(callbackData);
 
     public async Task<Result> HandleAsync(
         TelegramUserProfile profile,
@@ -42,6 +46,14 @@ public sealed class TasksPageCallbackHandler
         CancellationToken cancellationToken)
     {
         if (callback.MessageId is not { } messageId)
+        {
+            await _messageSender
+                .AnswerCallbackAsync(callback.Id, TaskErrors.ViewExpired.Message, cancellationToken)
+                .ConfigureAwait(false);
+            return Result.Success();
+        }
+
+        if (!TryResolveTarget(callback.Data, out var isAbsolutePage, out var requestedTarget))
         {
             await _messageSender
                 .AnswerCallbackAsync(callback.Id, TaskErrors.ViewExpired.Message, cancellationToken)
@@ -83,17 +95,26 @@ public sealed class TasksPageCallbackHandler
             return Result.Success();
         }
 
-        var nextPage = view.PageIndex + 1;
         var pageSize = Math.Max(1, _options.PageSize);
-        if (nextPage * pageSize >= view.Items.Count)
+        var totalPages = Math.Max(1, (int)Math.Ceiling(view.Items.Count / (double)pageSize));
+        var requestedPage = isAbsolutePage ? requestedTarget : view.PageIndex + 1;
+        var targetPage = Math.Clamp(requestedPage, 0, totalPages - 1);
+
+        if (targetPage == view.PageIndex)
         {
+            // Краевое/повторное нажатие: безопасный no-op с понятным RU-сообщением (без перерисовки).
+            var text = requestedPage > view.PageIndex
+                ? TasksMessages.LastPage
+                : requestedPage < view.PageIndex
+                    ? TasksMessages.FirstPage
+                    : TasksMessages.PageUpdated;
             await _messageSender
-                .AnswerCallbackAsync(callback.Id, TasksMessages.LastPage, cancellationToken)
+                .AnswerCallbackAsync(callback.Id, text, cancellationToken)
                 .ConfigureAwait(false);
             return Result.Success();
         }
 
-        var nextView = view with { PageIndex = nextPage };
+        var nextView = view with { PageIndex = targetPage };
         var rendered = _renderer.Render(nextView);
         var edited = await _messageSender
             .TryEditRichMessageAsync(
@@ -118,7 +139,7 @@ public sealed class TasksPageCallbackHandler
             _logger.LogWarning(
                 "Не удалось сохранить страницу списка TelegramUserId={TelegramUserId} Page={Page}",
                 profile.TelegramUserId,
-                nextPage);
+                targetPage);
         }
 
         await _messageSender
@@ -127,7 +148,28 @@ public sealed class TasksPageCallbackHandler
         _logger.LogInformation(
             "Показана страница списка TelegramUserId={TelegramUserId} Page={Page}",
             profile.TelegramUserId,
-            nextPage);
+            targetPage);
         return Result.Success();
+    }
+
+    private static bool TryResolveTarget(string data, out bool isAbsolutePage, out int targetPage)
+    {
+        if (TaskCallbackData.TryParsePage(data, out targetPage))
+        {
+            isAbsolutePage = true;
+            return true;
+        }
+
+        // Legacy-кнопка «Показать ещё» без номера страницы: следующая страница относительно снимка.
+        if (TaskCallbackData.IsMore(data))
+        {
+            isAbsolutePage = false;
+            targetPage = 0;
+            return true;
+        }
+
+        isAbsolutePage = false;
+        targetPage = 0;
+        return false;
     }
 }
