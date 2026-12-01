@@ -206,6 +206,35 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
         => exception.ErrorCode == 400
            && exception.Message.Contains("message is not modified", StringComparison.OrdinalIgnoreCase);
 
+    public async Task<Result> TryDeleteMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _botClient
+                .DeleteMessage(
+                    chatId: telegramUserId.Value,
+                    messageId: messageId,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            return Result.Success();
+        }
+        catch (ApiRequestException ex)
+        {
+            // Удаление — best-effort: устаревшее сообщение, отсутствие прав и т.п. не должны
+            // ломать основной сценарий, поэтому ошибка возвращается через Result, а не исключением.
+            _logger.LogDebug(
+                ex,
+                "TryDeleteMessage не удался (код {ErrorCode}): {Description}. Удаление пропущено.",
+                ex.ErrorCode,
+                ex.Message);
+            return Result.Failure(new Error("telegram.delete_failed", TaskMessages.DeleteFailed));
+        }
+    }
+
     public async Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken)
     {
         await _botClient

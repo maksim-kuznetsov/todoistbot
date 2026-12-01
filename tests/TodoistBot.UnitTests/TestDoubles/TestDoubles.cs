@@ -29,6 +29,7 @@ public sealed class NoopAsyncDisposable : IAsyncDisposable
 public sealed class FakeTaskListViewStore : ITaskListViewStore
 {
     private readonly Dictionary<(long UserId, long MessageId), TaskListView> _views = new();
+    private readonly Dictionary<long, long> _latestByUser = new();
 
     public bool FailSave { get; set; }
 
@@ -46,6 +47,18 @@ public sealed class FakeTaskListViewStore : ITaskListViewStore
         return Task.FromResult(Result.Success(view));
     }
 
+    public Task<Result<TaskListView>> GetLatestAsync(
+        TelegramUserId telegramUserId,
+        CancellationToken cancellationToken)
+    {
+        if (!_latestByUser.TryGetValue(telegramUserId.Value, out var messageId))
+        {
+            return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
+        }
+
+        return GetAsync(telegramUserId, messageId, cancellationToken);
+    }
+
     public Task<Result> SaveAsync(TaskListView view, CancellationToken cancellationToken)
     {
         if (FailSave)
@@ -54,6 +67,7 @@ public sealed class FakeTaskListViewStore : ITaskListViewStore
         }
 
         _views[(view.OwnerTelegramUserId, view.MessageId)] = view;
+        _latestByUser[view.OwnerTelegramUserId] = view.MessageId;
         return Task.FromResult(Result.Success());
     }
 
@@ -63,6 +77,11 @@ public sealed class FakeTaskListViewStore : ITaskListViewStore
         CancellationToken cancellationToken)
     {
         _views.Remove((telegramUserId.Value, messageId));
+        if (_latestByUser.TryGetValue(telegramUserId.Value, out var latest) && latest == messageId)
+        {
+            _latestByUser.Remove(telegramUserId.Value);
+        }
+
         return Task.CompletedTask;
     }
 }

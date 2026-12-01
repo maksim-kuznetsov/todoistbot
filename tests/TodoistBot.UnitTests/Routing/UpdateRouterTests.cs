@@ -137,7 +137,7 @@ public sealed class UpdateRouterTests
     {
         var profile = CreateProfile(55);
 
-        await _sut.RouteMessageAsync(profile, "/start", CancellationToken.None);
+        await _sut.RouteMessageAsync(profile, "/start", null, CancellationToken.None);
 
         await _userLock.Received(1).AcquireAsync(TelegramUserId.From(55), Arg.Any<CancellationToken>());
     }
@@ -147,7 +147,7 @@ public sealed class UpdateRouterTests
     {
         var profile = CreateProfile(55);
 
-        await _sut.RouteMessageAsync(profile, "/start", CancellationToken.None);
+        await _sut.RouteMessageAsync(profile, "/start", null, CancellationToken.None);
 
         await _repository.Received(1).GetByTelegramUserIdAsync(TelegramUserId.From(55), Arg.Any<CancellationToken>());
     }
@@ -155,7 +155,7 @@ public sealed class UpdateRouterTests
     [Fact]
     public async Task RouteMessageAsync_ForwardsStartToSender()
     {
-        await _sut.RouteMessageAsync(CreateProfile(55), "/start", CancellationToken.None);
+        await _sut.RouteMessageAsync(CreateProfile(55), "/start", null, CancellationToken.None);
 
         await _messageSender.Received(1).SendTextAsync(
             TelegramUserId.From(55),
@@ -166,7 +166,7 @@ public sealed class UpdateRouterTests
     [Fact]
     public async Task RouteMessageAsync_RoutesUnknownTextToFallback()
     {
-        await _sut.RouteMessageAsync(CreateProfile(55), "неизвестный текст", CancellationToken.None);
+        await _sut.RouteMessageAsync(CreateProfile(55), "неизвестный текст", null, CancellationToken.None);
 
         await _messageSender.Received(1).SendTextAsync(
             TelegramUserId.From(55),
@@ -194,7 +194,7 @@ public sealed class UpdateRouterTests
     {
         using var cts = new CancellationTokenSource();
 
-        await _sut.RouteMessageAsync(CreateProfile(55), "/help", cts.Token);
+        await _sut.RouteMessageAsync(CreateProfile(55), "/help", null, cts.Token);
 
         await _userLock.Received(1).AcquireAsync(TelegramUserId.From(55), cts.Token);
     }

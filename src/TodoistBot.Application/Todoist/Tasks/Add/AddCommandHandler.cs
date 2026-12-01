@@ -16,6 +16,7 @@ public sealed class AddCommandHandler : ICommandHandler
     private readonly ITodoistApiClient _apiClient;
     private readonly ProjectSelectionService _projectSelection;
     private readonly ITelegramMessageSender _messageSender;
+    private readonly AddTaskListRefresher _refresher;
     private readonly ILogger<AddCommandHandler> _logger;
 
     public AddCommandHandler(
@@ -24,6 +25,7 @@ public sealed class AddCommandHandler : ICommandHandler
         ITodoistApiClient apiClient,
         ProjectSelectionService projectSelection,
         ITelegramMessageSender messageSender,
+        AddTaskListRefresher refresher,
         ILogger<AddCommandHandler> logger)
     {
         _validator = validator;
@@ -31,6 +33,7 @@ public sealed class AddCommandHandler : ICommandHandler
         _apiClient = apiClient;
         _projectSelection = projectSelection;
         _messageSender = messageSender;
+        _refresher = refresher;
         _logger = logger;
     }
 
@@ -39,6 +42,10 @@ public sealed class AddCommandHandler : ICommandHandler
 
     public async Task<Result> HandleAsync(CommandContext context, CancellationToken cancellationToken)
     {
+        // Фича 010: сообщение с командой /add удаляется (best-effort) во всех ветках,
+        // чтобы не засорять чат. Ошибка удаления не влияет на сценарий.
+        await TryDeleteCommandAsync(context, cancellationToken).ConfigureAwait(false);
+
         var text = CommandParser.ExtractArguments(context.Text);
         var validated = _validator.Validate(text);
 
@@ -117,11 +124,26 @@ public sealed class AddCommandHandler : ICommandHandler
                 .ConfigureAwait(false);
         }
 
+        // Фича 010: обновить открытый список в том же сообщении (или заменить устаревший).
+        await _refresher.RefreshAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+
         _logger.LogInformation(
             "Задача создана TelegramUserId={TelegramUserId} IsInbox={IsInbox}",
             context.TelegramUserId,
             isInbox);
         return Result.Success();
+    }
+
+    private async Task TryDeleteCommandAsync(CommandContext context, CancellationToken cancellationToken)
+    {
+        if (context.MessageId is not { } messageId)
+        {
+            return;
+        }
+
+        await _messageSender
+            .TryDeleteMessageAsync(context.TelegramUserId, (int)messageId, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static string MapError(Error error)

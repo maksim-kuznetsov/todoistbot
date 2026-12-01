@@ -137,4 +137,50 @@ public sealed class TaskIsolationTests
             Arg.Any<string>(),
             Arg.Any<CancellationToken>());
     }
+
+    // ===== Фича 010: очистка /add не трогает чужой список =====
+
+    [Fact]
+    public async Task GetLatest_DoesNotReturnAnotherUsersView()
+    {
+        var context = new TaskTestContext();
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("task-1")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+
+        var otherUser = await context.ViewStore.GetLatestAsync(TelegramUserId.From(99), CancellationToken.None);
+
+        otherUser.IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AddRefresher_DoesNotTouchAnotherUsersList()
+    {
+        var context = new TaskTestContext();
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("task-1")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+
+        await context.AddRefresher.RefreshAsync(TelegramUserId.From(99), CancellationToken.None);
+
+        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<int>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+        await context.ApiClient.DidNotReceive().GetActiveTasksAsync(
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
 }

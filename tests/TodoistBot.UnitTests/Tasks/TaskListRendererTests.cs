@@ -479,6 +479,58 @@ public sealed class TaskListRendererTests
         rendered.Fallback.ButtonRows.Should().BeEmpty();
     }
 
+    // ===== Фича 010: элементы управления в одном ряду =====
+
+    [Fact]
+    public void Render_ControlButtons_AreOnSingleRow_FirstPage()
+    {
+        var rendered = _renderer.Render(View(PageItems(45), pageIndex: 0));
+
+        rendered.Message.ButtonRows.Should().HaveCount(1);
+        rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
+            .Should().ContainInOrder("Показать ещё", "🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_ControlButtons_AreOnSingleRow_MiddlePage()
+    {
+        var rendered = _renderer.Render(View(PageItems(45), pageIndex: 1));
+
+        rendered.Message.ButtonRows.Should().HaveCount(1);
+        rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
+            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_ControlButtons_AreOnSingleRow_LastPage()
+    {
+        var rendered = _renderer.Render(View(PageItems(45), pageIndex: 2));
+
+        rendered.Message.ButtonRows.Should().HaveCount(1);
+        rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
+            .Should().ContainInOrder("‹ Назад", "🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_ControlButtons_AreOnSingleRow_SinglePage()
+    {
+        var rendered = _renderer.Render(View(PageItems(5)));
+
+        rendered.Message.ButtonRows.Should().HaveCount(1);
+        rendered.Message.ButtonRows[0].Buttons.Select(button => button.Label)
+            .Should().ContainInOrder("🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_Fallback_ControlButtons_AreOnSingleRow()
+    {
+        var rendered = _renderer.Render(View(PageItems(45), pageIndex: 1));
+
+        var lastRow = rendered.Fallback.ButtonRows[^1];
+        lastRow.Select(button => button.Text)
+            .Should().ContainInOrder("‹ Назад", "Показать ещё", "🔄 Обновить");
+    }
+
     private static List<TaskListItem> PageItems(int count)
         => Enumerable.Range(1, count)
             .Select(index => TaskTestContext.Item($"task-{index}", $"Задача {index}", prioritySortKey: 4))

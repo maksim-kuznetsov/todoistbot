@@ -15,6 +15,7 @@ public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
     private readonly ConcurrentQueue<SentRichMessage> _richMessages = new();
     private readonly ConcurrentQueue<EditedRichMessage> _richEdits = new();
     private readonly ConcurrentQueue<(string CallbackId, string Text)> _answers = new();
+    private readonly ConcurrentQueue<(TelegramUserId UserId, int MessageId)> _deletedMessages = new();
     private int _nextMessageId;
 
     public IReadOnlyCollection<(TelegramUserId UserId, string Text)> Messages => _messages.ToArray();
@@ -29,7 +30,11 @@ public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
 
     public IReadOnlyCollection<(string CallbackId, string Text)> Answers => _answers.ToArray();
 
+    public IReadOnlyCollection<(TelegramUserId UserId, int MessageId)> DeletedMessages => _deletedMessages.ToArray();
+
     public bool FailEdits { get; set; }
+
+    public bool FailDeletes { get; set; }
 
     public Task SendTextAsync(TelegramUserId telegramUserId, string text, CancellationToken cancellationToken)
     {
@@ -110,6 +115,20 @@ public sealed class RecordingTelegramMessageSender : ITelegramMessageSender
         return Task.FromResult(FailEdits
             ? Result.Failure(new Error("telegram.edit_failed", "Не удалось обновить сообщение."))
             : Result.Success());
+    }
+
+    public Task<Result> TryDeleteMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        CancellationToken cancellationToken)
+    {
+        if (FailDeletes)
+        {
+            return Task.FromResult(Result.Failure(new Error("telegram.delete_failed", "Не удалось удалить сообщение.")));
+        }
+
+        _deletedMessages.Enqueue((telegramUserId, messageId));
+        return Task.FromResult(Result.Success());
     }
 
     public Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken)

@@ -233,29 +233,28 @@ public sealed class TaskListRenderer
             fallbackButtons.Add(currentRow);
         }
 
-        // Фича 009: навигация «‹ Назад»/«Показать ещё» по абсолютной странице и кнопка «Обновить».
-        var buttonRows = new List<TelegramRichButtonRow>();
-        var navButtons = new List<TelegramRichButton>();
+        // Фича 010: элементы управления («‹ Назад»/«Показать ещё» — по необходимости, «Обновить» — всегда)
+        // располагаются в ОДНОМ ряду (на одном уровне), а не отдельными строками.
+        var controlButtons = new List<TelegramRichButton>();
         if (safePage > 0)
         {
-            navButtons.Add(new TelegramRichButton(BackButtonLabel, TaskCallbackData.BuildPage(safePage - 1)));
+            controlButtons.Add(new TelegramRichButton(BackButtonLabel, TaskCallbackData.BuildPage(safePage - 1)));
         }
 
         if (safePage < totalPages - 1)
         {
-            navButtons.Add(new TelegramRichButton(MoreButtonLabel, TaskCallbackData.BuildPage(safePage + 1)));
+            controlButtons.Add(new TelegramRichButton(MoreButtonLabel, TaskCallbackData.BuildPage(safePage + 1)));
         }
 
-        if (navButtons.Count > 0)
+        controlButtons.Add(new TelegramRichButton(RefreshButtonLabel, TaskCallbackData.Refresh));
+
+        var buttonRows = new List<TelegramRichButtonRow>
         {
-            buttonRows.Add(new TelegramRichButtonRow(navButtons));
-            fallbackButtons.Add(navButtons
-                .Select(button => new TelegramButton(button.Label, button.CallbackData))
-                .ToList());
-        }
-
-        buttonRows.Add(new TelegramRichButtonRow([new TelegramRichButton(RefreshButtonLabel, TaskCallbackData.Refresh)]));
-        fallbackButtons.Add([new TelegramButton(RefreshButtonLabel, TaskCallbackData.Refresh)]);
+            new(controlButtons),
+        };
+        fallbackButtons.Add(controlButtons
+            .Select(button => new TelegramButton(button.Label, button.CallbackData))
+            .ToList());
 
         var message = new TelegramRichMessage(paragraphs, buttonRows);
         var fallback = new TelegramRichFallback(fallbackText.ToString(), fallbackButtons);

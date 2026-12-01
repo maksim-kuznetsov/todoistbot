@@ -77,11 +77,79 @@ public sealed class MemoryTaskListViewStoreTests
             .IsFailure.Should().BeTrue();
     }
 
+    // ===== Фича 010: последний открытый список =====
+
+    [Fact]
+    public async Task GetLatest_WithoutView_ReturnsExpired()
+    {
+        var loaded = await _store.GetLatestAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            CancellationToken.None);
+
+        loaded.IsFailure.Should().BeTrue();
+        loaded.Error.Code.Should().Be(TaskErrors.ViewExpired.Code);
+    }
+
+    [Fact]
+    public async Task GetLatest_AfterSave_ReturnsLastSavedMessage()
+    {
+        await _store.SaveAsync(CreateView(111), CancellationToken.None);
+        await _store.SaveAsync(CreateView(222), CancellationToken.None);
+
+        var loaded = await _store.GetLatestAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            CancellationToken.None);
+
+        loaded.IsSuccess.Should().BeTrue();
+        loaded.Value.MessageId.Should().Be(222);
+    }
+
+    [Fact]
+    public async Task GetLatest_AfterLifetime_ReturnsExpiredAndClearsIndex()
+    {
+        await _store.SaveAsync(CreateView(), CancellationToken.None);
+        _timeProvider.Advance(TimeSpan.FromMinutes(16));
+
+        var loaded = await _store.GetLatestAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            CancellationToken.None);
+
+        loaded.IsFailure.Should().BeTrue();
+        loaded.Error.Code.Should().Be(TaskErrors.ViewExpired.Code);
+    }
+
+    [Fact]
+    public async Task GetLatest_AfterRemove_ReturnsExpired()
+    {
+        await _store.SaveAsync(CreateView(), CancellationToken.None);
+        await _store.RemoveAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+
+        (await _store.GetLatestAsync(
+                TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+                CancellationToken.None))
+            .IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetLatest_ForOtherUser_ReturnsExpired()
+    {
+        await _store.SaveAsync(CreateView(), CancellationToken.None);
+
+        (await _store.GetLatestAsync(TelegramUserId.From(99), CancellationToken.None))
+            .IsFailure.Should().BeTrue();
+    }
+
     private TaskListView CreateView()
+        => CreateView(TaskTestContext.MessageId);
+
+    private TaskListView CreateView(long messageId)
         => new(
             TaskTestContext.TelegramUserIdValue,
             "todoist-account",
-            TaskTestContext.MessageId,
+            messageId,
             0,
             _timeProvider.GetUtcNow(),
             [TaskTestContext.Item("task-1")]);

@@ -4,4 +4,6 @@ namespace TodoistBot.Application.Todoist.Tasks.Common;
 public static class TaskMessages
 {
     public const string EditFailed = "Не удалось обновить сообщение.";
+
+    public const string DeleteFailed = "Не удалось удалить сообщение.";
 }

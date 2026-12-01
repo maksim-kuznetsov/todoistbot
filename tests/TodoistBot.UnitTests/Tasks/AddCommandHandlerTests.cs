@@ -229,4 +229,211 @@ public sealed class AddCommandHandlerTests
             Arg.Is<string>(text => text.Contains("прав") && text.Contains("/link")),
             Arg.Any<CancellationToken>());
     }
+
+    // ===== Фича 010: удаление команды и обновление открытого списка =====
+
+    [Fact]
+    public async Task Add_WithMessageId_DeletesCommandMessage()
+    {
+        var context = new TaskTestContext();
+        ConfigureCreate(context, "task-id", "купить молоко");
+
+        await context.AddHandler.HandleAsync(
+            context.Context("/add купить молоко", messageId: 1001),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).TryDeleteMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            1001,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_WithoutMessageId_DoesNotDeleteCommandMessage()
+    {
+        var context = new TaskTestContext();
+        ConfigureCreate(context, "task-id", "купить молоко");
+
+        await context.AddHandler.HandleAsync(context.Context("/add купить молоко"), CancellationToken.None);
+
+        await context.Sender.DidNotReceive().TryDeleteMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_Rejected_StillDeletesCommandMessage()
+    {
+        var context = new TaskTestContext();
+
+        await context.AddHandler.HandleAsync(context.Context("/add", messageId: 1001), CancellationToken.None);
+
+        await context.Sender.Received(1).TryDeleteMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            1001,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_WithOpenList_RefreshesSameMessageWithoutNewList()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context);
+        ConfigureCreate(context, "task-id", "купить молоко");
+        ConfigureTasks(context, ("task-id", "купить молоко"), ("task-2", "Вторая"));
+
+        await context.AddHandler.HandleAsync(
+            context.Context("/add купить молоко", messageId: 1001),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Is<TelegramRichMessage>(message => RichText(message).Contains("купить молоко")),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+        await context.Sender.DidNotReceive().SendRichMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+
+        var view = await LoadViewAsync(context);
+        view.IsSuccess.Should().BeTrue();
+        view.Value.Items.Select(item => item.TaskId).Should().BeEquivalentTo(new[] { "task-id", "task-2" });
+    }
+
+    [Fact]
+    public async Task Add_WithoutOpenList_DoesNotEditList()
+    {
+        var context = new TaskTestContext();
+        ConfigureCreate(context, "task-id", "купить молоко");
+
+        await context.AddHandler.HandleAsync(
+            context.Context("/add купить молоко", messageId: 1001),
+            CancellationToken.None);
+
+        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<int>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_OpenListEditFails_DeletesStaleAndSendsNewList()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context);
+        ConfigureCreate(context, "task-id", "купить молоко");
+        ConfigureTasks(context, ("task-id", "купить молоко"));
+        context.Sender.TryEditRichMessageAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<int>(),
+                Arg.Any<TelegramRichMessage>(),
+                Arg.Any<TelegramRichFallback>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Result.Failure(new Error("telegram.edit_failed", "Не удалось обновить сообщение.")));
+
+        await context.AddHandler.HandleAsync(
+            context.Context("/add купить молоко", messageId: 1001),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).TryDeleteMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).SendRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_OpenListLoadFails_KeepsList()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context);
+        ConfigureCreate(context, "task-id", "купить молоко");
+        context.ApiClient.GetActiveTasksAsync("access", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<IReadOnlyList<TodoistTask>>(TaskErrors.ListUnavailable));
+
+        await context.AddHandler.HandleAsync(
+            context.Context("/add купить молоко", messageId: 1001),
+            CancellationToken.None);
+
+        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Any<int>(),
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
+            Arg.Any<CancellationToken>());
+
+        var view = await LoadViewAsync(context);
+        view.IsSuccess.Should().BeTrue();
+    }
+
+    private static void ConfigureCreate(TaskTestContext context, string id, string title)
+    {
+        context.ApiClient
+            .CreateTaskAsync("access", title, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(TaskTestContext.Task(id, title)));
+    }
+
+    private static void ConfigureTasks(TaskTestContext context, params (string Id, string Title)[] tasks)
+    {
+        var todoistTasks = tasks
+            .Select(task => TaskTestContext.Task(task.Id, task.Title))
+            .ToList();
+        context.ApiClient.GetActiveTasksAsync("access", Arg.Any<CancellationToken>())
+            .Returns(Result.Success<IReadOnlyList<TodoistTask>>(todoistTasks));
+    }
+
+    private static async Task SeedViewAsync(TaskTestContext context)
+    {
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            [TaskTestContext.Item("task-1", "Задача 1")]);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+    }
+
+    private static Task<Result<TaskListView>> LoadViewAsync(TaskTestContext context)
+        => context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+
+    private static string RichText(TelegramRichMessage message)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var paragraph in message.Paragraphs)
+        {
+            foreach (var inline in paragraph.Inlines)
+            {
+                switch (inline)
+                {
+                    case TelegramRichText text:
+                        builder.Append(text.Text);
+                        break;
+                    case TelegramRichBold bold:
+                        builder.Append(bold.Text);
+                        break;
+                    case TelegramRichMuted muted:
+                        builder.Append(muted.Text);
+                        break;
+                }
+            }
+
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
 }

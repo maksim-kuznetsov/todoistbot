@@ -1,5 +1,6 @@
 namespace TodoistBot.Infrastructure.Caching;
 
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using TodoistBot.Application.Configuration;
@@ -16,6 +17,10 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
     private readonly IMemoryCache _cache;
     private readonly TaskManagementOptions _options;
     private readonly TimeProvider _timeProvider;
+
+    // Индекс «последнее сообщение списка пользователя» для обновления открытого списка после /add.
+    // Не переживает перезапуск (как и сам снимок); ключ — TelegramUserId.
+    private readonly ConcurrentDictionary<long, long> _latestMessageByUser = new();
 
     public MemoryTaskListViewStore(
         IMemoryCache cache,
@@ -42,15 +47,30 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
         if (isExpired || view.OwnerTelegramUserId != telegramUserId.Value)
         {
             _cache.Remove(key);
+            // Если это был последний открытый список пользователя — убрать и его индекс.
+            _latestMessageByUser.TryRemove(new KeyValuePair<long, long>(telegramUserId.Value, messageId));
             return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
         }
 
         return Task.FromResult(Result.Success(view));
     }
 
+    public Task<Result<TaskListView>> GetLatestAsync(
+        TelegramUserId telegramUserId,
+        CancellationToken cancellationToken)
+    {
+        if (!_latestMessageByUser.TryGetValue(telegramUserId.Value, out var messageId))
+        {
+            return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
+        }
+
+        return GetAsync(telegramUserId, messageId, cancellationToken);
+    }
+
     public Task<Result> SaveAsync(TaskListView view, CancellationToken cancellationToken)
     {
         var key = BuildKey(view.OwnerTelegramUserId, view.MessageId);
+        _latestMessageByUser[view.OwnerTelegramUserId] = view.MessageId;
         _cache.Set(
             key,
             view,
@@ -68,6 +88,7 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
         CancellationToken cancellationToken)
     {
         _cache.Remove(BuildKey(telegramUserId, messageId));
+        _latestMessageByUser.TryRemove(new KeyValuePair<long, long>(telegramUserId.Value, messageId));
         return Task.CompletedTask;
     }
 
