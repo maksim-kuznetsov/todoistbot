@@ -208,17 +208,9 @@ internal sealed class TaskTestContext
             title,
             dueSortKey is null ? "Без срока" : "01.12.2026",
             dueSortKey,
-            PriorityEmojiFor(prioritySortKey),
+            prioritySortKey <= 2,
             prioritySortKey,
             isCompleted);
-
-    public static string PriorityEmojiFor(int prioritySortKey) => prioritySortKey switch
-    {
-        1 => "🔴",
-        2 => "🟠",
-        3 => "🔵",
-        _ => "⚪",
-    };
 
     private static TodoistBinding CreateBinding(bool active, DateTimeOffset now)
         => new()

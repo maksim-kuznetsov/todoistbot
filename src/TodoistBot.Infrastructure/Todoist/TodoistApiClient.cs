@@ -286,16 +286,46 @@ public sealed class TodoistApiClient : ITodoistApiClient
         }
     }
 
-    public async Task<Result> CloseTaskAsync(
+    public Task<Result> CloseTaskAsync(
         string accessToken,
         string taskId,
+        CancellationToken cancellationToken)
+        => ChangeTaskStateAsync(
+            accessToken,
+            taskId,
+            action: "close",
+            badRequestError: TaskErrors.CompletionFailed,
+            uncertainError: TaskErrors.CompletionUncertain,
+            logAction: "закрытия",
+            cancellationToken);
+
+    public Task<Result> ReopenTaskAsync(
+        string accessToken,
+        string taskId,
+        CancellationToken cancellationToken)
+        => ChangeTaskStateAsync(
+            accessToken,
+            taskId,
+            action: "reopen",
+            badRequestError: TaskErrors.ReopenFailed,
+            uncertainError: TaskErrors.ReopenUncertain,
+            logAction: "возврата",
+            cancellationToken);
+
+    private async Task<Result> ChangeTaskStateAsync(
+        string accessToken,
+        string taskId,
+        string action,
+        Error badRequestError,
+        Error uncertainError,
+        string logAction,
         CancellationToken cancellationToken)
     {
         try
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                $"{_options.ApiBaseUrl.TrimEnd('/')}/api/v1/tasks/{Uri.EscapeDataString(taskId)}/close");
+                $"{_options.ApiBaseUrl.TrimEnd('/')}/api/v1/tasks/{Uri.EscapeDataString(taskId)}/{action}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -327,28 +357,31 @@ public sealed class TodoistApiClient : ITodoistApiClient
 
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
-                return Result.Failure(TaskErrors.CompletionFailed);
+                return Result.Failure(badRequestError);
             }
 
             _logger.LogWarning(
-                "Закрытие задачи Todoist завершилось с HTTP {StatusCode}",
+                "Изменение состояния задачи Todoist завершилось с HTTP {StatusCode}",
                 (int)response.StatusCode);
-            return Result.Failure(TaskErrors.CompletionUncertain);
+            return Result.Failure(uncertainError);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning("Истёк таймаут закрытия задачи Todoist");
-            return Result.Failure(TaskErrors.CompletionUncertain);
+            _logger.LogWarning("Истёк таймаут {LogAction} задачи Todoist", logAction);
+            return Result.Failure(uncertainError);
         }
         catch (TimeoutRejectedException)
         {
-            _logger.LogWarning("Истёк таймаут закрытия задачи Todoist");
-            return Result.Failure(TaskErrors.CompletionUncertain);
+            _logger.LogWarning("Истёк таймаут {LogAction} задачи Todoist", logAction);
+            return Result.Failure(uncertainError);
         }
         catch (HttpRequestException exception)
         {
-            _logger.LogWarning("Сетевая ошибка закрытия задачи Todoist: {ExceptionType}", exception.GetType().Name);
-            return Result.Failure(TaskErrors.CompletionUncertain);
+            _logger.LogWarning(
+                "Сетевая ошибка {LogAction} задачи Todoist: {ExceptionType}",
+                logAction,
+                exception.GetType().Name);
+            return Result.Failure(uncertainError);
         }
     }
 

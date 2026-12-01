@@ -6,7 +6,10 @@ using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
-/// <summary>Обработка кнопки «Выполнить N»: закрытие задачи и обновление сообщения.</summary>
+/// <summary>
+/// Обработка чекбокса в строке задачи: ☐ завершает задачу (close), ☑ возвращает её в активные (reopen),
+/// после чего сообщение перерисовывается. Семантика MVP 3 (принадлежность, идемпотентность) сохраняется.
+/// </summary>
 public sealed class CompleteTaskCallbackHandler
 {
     private readonly ITaskListViewStore _viewStore;
@@ -33,19 +36,28 @@ public sealed class CompleteTaskCallbackHandler
     }
 
     public static bool CanHandle(string callbackData)
-        => TaskCallbackData.TryParseDone(callbackData, out _);
+        => TaskCallbackData.TryParseDone(callbackData, out _)
+           || TaskCallbackData.TryParseReopen(callbackData, out _);
 
     public async Task<Result> HandleAsync(
         TelegramUserProfile profile,
         TelegramCallback callback,
         CancellationToken cancellationToken)
     {
-        if (!TaskCallbackData.TryParseDone(callback.Data, out var taskId)
-            || callback.MessageId is not { } messageId)
+        if (callback.MessageId is not { } messageId)
         {
             await AnswerAsync(callback, TaskErrors.ViewExpired.Message, cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }
+
+        var isReopen = TaskCallbackData.TryParseReopen(callback.Data, out var taskId);
+        if (!isReopen && !TaskCallbackData.TryParseDone(callback.Data, out taskId))
+        {
+            await AnswerAsync(callback, TaskErrors.ViewExpired.Message, cancellationToken).ConfigureAwait(false);
+            return Result.Success();
+        }
+
+        var targetCompleted = !isReopen;
 
         var viewResult = await _viewStore
             .GetAsync(profile.TelegramUserId, messageId, cancellationToken)
@@ -65,9 +77,13 @@ public sealed class CompleteTaskCallbackHandler
             return Result.Success();
         }
 
-        if (item.IsCompleted)
+        if (item.IsCompleted == targetCompleted)
         {
-            await AnswerAsync(callback, CompleteTaskMessages.AlreadyCompleted, cancellationToken).ConfigureAwait(false);
+            await AnswerAsync(
+                    callback,
+                    targetCompleted ? CompleteTaskMessages.AlreadyCompleted : CompleteTaskMessages.AlreadyActive,
+                    cancellationToken)
+                .ConfigureAwait(false);
             return Result.Success();
         }
 
@@ -81,18 +97,26 @@ public sealed class CompleteTaskCallbackHandler
                         return Task.FromResult(Result.Failure<bool>(TaskErrors.ViewExpired));
                     }
 
-                    return CloseAsync(access.AccessToken, taskId, token);
+                    return targetCompleted
+                        ? CloseAsync(access.AccessToken, taskId, token)
+                        : ReopenAsync(access.AccessToken, taskId, token);
                 },
                 cancellationToken)
             .ConfigureAwait(false);
 
-        if (execution.IsFailure
-            && !string.Equals(execution.Error.Code, TaskErrors.TaskNotFound.Code, StringComparison.Ordinal))
+        var wasNotFound = execution.IsFailure
+            && string.Equals(execution.Error.Code, TaskErrors.TaskNotFound.Code, StringComparison.Ordinal);
+
+        // Для завершения 404 означает «задача уже закрыта/удалена» — считаем её выполненной.
+        // Для возврата 404 означает «задача удалена» — состояние не меняем и сообщаем пользователю.
+        if (execution.IsFailure && !(targetCompleted && wasNotFound))
         {
-            await AnswerAsync(callback, MapError(execution.Error), cancellationToken).ConfigureAwait(false);
+            await AnswerAsync(callback, MapError(execution.Error, targetCompleted), cancellationToken)
+                .ConfigureAwait(false);
             _logger.LogInformation(
-                "Завершение задачи не удалось TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                "Переключение задачи не удалось TelegramUserId={TelegramUserId} Completed={Completed} ErrorCode={ErrorCode}",
                 profile.TelegramUserId,
+                targetCompleted,
                 execution.Error.Code);
             return Result.Success();
         }
@@ -101,7 +125,7 @@ public sealed class CompleteTaskCallbackHandler
         {
             Items = view.Items
                 .Select(candidate => string.Equals(candidate.TaskId, taskId, StringComparison.Ordinal)
-                    ? candidate with { IsCompleted = true }
+                    ? candidate with { IsCompleted = targetCompleted }
                     : candidate)
                 .ToList(),
         };
@@ -119,7 +143,12 @@ public sealed class CompleteTaskCallbackHandler
         if (edited.IsFailure)
         {
             await _messageSender
-                .SendTextAsync(profile.TelegramUserId, CompleteTaskMessages.CompletedFallback, cancellationToken)
+                .SendTextAsync(
+                    profile.TelegramUserId,
+                    targetCompleted
+                        ? CompleteTaskMessages.CompletedFallback
+                        : CompleteTaskMessages.ReopenFallback,
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -127,21 +156,22 @@ public sealed class CompleteTaskCallbackHandler
         if (saved.IsFailure)
         {
             _logger.LogWarning(
-                "Не удалось сохранить завершение задачи TelegramUserId={TelegramUserId}",
+                "Не удалось сохранить переключение задачи TelegramUserId={TelegramUserId}",
                 profile.TelegramUserId);
         }
 
-        var wasNotFound = execution.IsFailure
-            && string.Equals(execution.Error.Code, TaskErrors.TaskNotFound.Code, StringComparison.Ordinal);
         await AnswerAsync(
                 callback,
-                wasNotFound ? TaskErrors.TaskNotFound.Message : CompleteTaskMessages.Completed,
+                targetCompleted
+                    ? (wasNotFound ? TaskErrors.TaskNotFound.Message : CompleteTaskMessages.Completed)
+                    : CompleteTaskMessages.Reopened,
                 cancellationToken)
             .ConfigureAwait(false);
 
         _logger.LogInformation(
-            "Задача завершена TelegramUserId={TelegramUserId} AlreadyMissing={AlreadyMissing}",
+            "Задача переключена TelegramUserId={TelegramUserId} Completed={Completed} AlreadyMissing={AlreadyMissing}",
             profile.TelegramUserId,
+            targetCompleted,
             wasNotFound);
         return Result.Success();
     }
@@ -160,10 +190,24 @@ public sealed class CompleteTaskCallbackHandler
             : Result.Failure<bool>(result.Error);
     }
 
+    private async Task<Result<bool>> ReopenAsync(
+        string accessToken,
+        string taskId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _apiClient
+            .ReopenTaskAsync(accessToken, taskId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return result.IsSuccess
+            ? Result.Success(true)
+            : Result.Failure<bool>(result.Error);
+    }
+
     private Task AnswerAsync(TelegramCallback callback, string text, CancellationToken cancellationToken)
         => _messageSender.AnswerCallbackAsync(callback.Id, text, cancellationToken);
 
-    private static string MapError(Error error)
+    private static string MapError(Error error, bool completed)
     {
         if (error.Code == TodoistErrors.NotLinked.Code)
         {
@@ -187,14 +231,22 @@ public sealed class CompleteTaskCallbackHandler
         }
 
         if (error.Code == TaskErrors.CompletionUncertain.Code
+            || error.Code == TaskErrors.ReopenUncertain.Code
             || error.Code == TaskErrors.OperationTimeoutCode)
         {
-            return TaskErrors.CompletionUncertain.Message;
+            return completed
+                ? TaskErrors.CompletionUncertain.Message
+                : TaskErrors.ReopenUncertain.Message;
         }
 
         if (error.Code == TaskErrors.CompletionFailed.Code)
         {
             return TaskErrors.CompletionFailed.Message;
+        }
+
+        if (error.Code == TaskErrors.ReopenFailed.Code)
+        {
+            return TaskErrors.ReopenFailed.Message;
         }
 
         return error.Message;

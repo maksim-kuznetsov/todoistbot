@@ -62,7 +62,7 @@ public sealed class TaskListRendererTests
     }
 
     [Fact]
-    public void MapAndSort_MapsPriorityToEmoji()
+    public void MapAndSort_MarksHighPriorityTasksAsBold()
     {
         var tasks = new[]
         {
@@ -74,10 +74,10 @@ public sealed class TaskListRendererTests
 
         var items = _renderer.MapAndSort(tasks);
 
-        items.Single(item => item.TaskId == "p1").PriorityEmoji.Should().Be("🔴");
-        items.Single(item => item.TaskId == "p2").PriorityEmoji.Should().Be("🟠");
-        items.Single(item => item.TaskId == "p3").PriorityEmoji.Should().Be("🔵");
-        items.Single(item => item.TaskId == "p4").PriorityEmoji.Should().Be("⚪");
+        items.Single(item => item.TaskId == "p1").IsBold.Should().BeTrue();
+        items.Single(item => item.TaskId == "p2").IsBold.Should().BeTrue();
+        items.Single(item => item.TaskId == "p3").IsBold.Should().BeFalse();
+        items.Single(item => item.TaskId == "p4").IsBold.Should().BeFalse();
     }
 
     [Fact]
@@ -108,27 +108,27 @@ public sealed class TaskListRendererTests
         var rendered = _renderer.Render(View(items));
 
         var text = Flatten(rendered.Message);
-        text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10").And.Contain("10. ⚪ Задача 10");
-        text.Should().NotContain("11. ⚪ Задача 11");
+        text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10").And.Contain("Задача 10");
+        text.Should().NotContain("Задача 11");
         Buttons(rendered.Message).Should().Contain(button => button.Label == "Показать ещё");
         Actions(rendered.Message).Should().HaveCount(10);
     }
 
     [Fact]
-    public void Render_LastPage_HasNoMoreButtonAndUsesGlobalNumbers()
+    public void Render_LastPage_HasNoMoreButtonAndKeepsOrder()
     {
         var items = Enumerable.Range(1, 12)
             .Select(index => TaskTestContext.Item($"task-{index}", $"Задача {index}", prioritySortKey: 4))
             .ToList();
         var rendered = _renderer.Render(View(items, pageIndex: 1));
 
-        Flatten(rendered.Message).Should().Contain("Показаны 11–12").And.Contain("11. ⚪ Задача 11");
+        Flatten(rendered.Message).Should().Contain("Показаны 11–12").And.Contain("Задача 11");
         Buttons(rendered.Message).Should().NotContain(button => button.Label == "Показать ещё");
         Actions(rendered.Message).Should().HaveCount(2);
     }
 
     [Fact]
-    public void Render_CompletedItem_HasMarkAndNoAction()
+    public void Render_CompletedItem_HasReopenAction()
     {
         var items = new List<TaskListItem>
         {
@@ -138,18 +138,31 @@ public sealed class TaskListRendererTests
 
         var rendered = _renderer.Render(View(items));
 
-        Flatten(rendered.Message).Should().Contain("✔").And.Contain("(выполнено)");
-        Actions(rendered.Message).Should().OnlyContain(action => !action.CallbackData.Contains("task-1"));
+        Flatten(rendered.Message).Should().Contain("Первая");
+        var actions = Actions(rendered.Message);
+        actions.Should().Contain(action => action.CallbackData == TaskCallbackData.BuildReopen("task-1"));
+        actions.Should().NotContain(action => action.CallbackData == TaskCallbackData.BuildDone("task-1"));
     }
 
     [Fact]
-    public void Render_PriorityEmojiStandsBeforeTitle()
+    public void Render_HighPriorityTitle_IsBold()
     {
         var items = new List<TaskListItem> { TaskTestContext.Item("task-1", "Купить молоко", prioritySortKey: 1) };
 
         var rendered = _renderer.Render(View(items));
 
-        Flatten(rendered.Message).Should().Contain("1. 🔴 Купить молоко");
+        BoldTexts(rendered.Message).Should().Contain(text => text.Contains("Купить молоко"));
+    }
+
+    [Fact]
+    public void Render_RegularPriorityTitle_IsNotBold()
+    {
+        var items = new List<TaskListItem> { TaskTestContext.Item("task-1", "Купить молоко", prioritySortKey: 4) };
+
+        var rendered = _renderer.Render(View(items));
+
+        BoldTexts(rendered.Message).Should().BeEmpty();
+        Flatten(rendered.Message).Should().Contain("Купить молоко");
     }
 
     [Fact]
@@ -169,7 +182,7 @@ public sealed class TaskListRendererTests
         var text = Flatten(_renderer.Render(view).Message);
 
         text.Should().Contain("Проект «Работа».");
-        text.Should().Contain("1. ⚪ A · Без срока");
+        text.Should().Contain("A · Без срока");
         // Проект встречается только в заголовке, в строке задачи его нет.
         text.Split("Работа").Length.Should().Be(2);
     }
@@ -241,9 +254,14 @@ public sealed class TaskListRendererTests
         {
             foreach (var inline in paragraph.Inlines)
             {
-                if (inline is TelegramRichText text)
+                switch (inline)
                 {
-                    builder.Append(text.Text);
+                    case TelegramRichText text:
+                        builder.Append(text.Text);
+                        break;
+                    case TelegramRichBold bold:
+                        builder.Append(bold.Text);
+                        break;
                 }
             }
 
@@ -252,6 +270,13 @@ public sealed class TaskListRendererTests
 
         return builder.ToString();
     }
+
+    private static IReadOnlyList<string> BoldTexts(TelegramRichMessage message)
+        => message.Paragraphs
+            .SelectMany(paragraph => paragraph.Inlines)
+            .OfType<TelegramRichBold>()
+            .Select(bold => bold.Text)
+            .ToList();
 
     private static IReadOnlyList<TelegramRichAction> Actions(TelegramRichMessage message)
         => message.Paragraphs.SelectMany(paragraph => paragraph.Inlines).OfType<TelegramRichAction>().ToList();

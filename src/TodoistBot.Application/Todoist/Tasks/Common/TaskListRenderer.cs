@@ -15,6 +15,7 @@ public sealed record RenderedTaskList(
 public sealed class TaskListRenderer
 {
     private const int ProjectNameDisplayLimit = 80;
+    private const int FallbackButtonTitleLimit = 40;
     private readonly TaskManagementOptions _options;
 
     public TaskListRenderer(IOptions<TaskManagementOptions> options)
@@ -41,7 +42,7 @@ public sealed class TaskListRenderer
                 task.Content ?? string.Empty,
                 dueText,
                 dueSortKey,
-                PriorityEmoji(prioritySortKey),
+                IsHighPriority(prioritySortKey),
                 prioritySortKey,
                 task.AddedAt));
         }
@@ -56,7 +57,7 @@ public sealed class TaskListRenderer
                 candidate.Title,
                 candidate.DueText,
                 candidate.DueSortKey,
-                candidate.PriorityEmoji,
+                candidate.IsBold,
                 candidate.PrioritySortKey,
                 IsCompleted: false));
         }
@@ -100,27 +101,23 @@ public sealed class TaskListRenderer
         for (var index = 0; index < pageItems.Count; index++)
         {
             var item = pageItems[index];
-            var number = startIndex + index + 1;
             var title = Truncate(Normalize(item.Title), _options.MaxTitleLength);
-            var line = $"{number}. {item.PriorityEmoji} {title} · {Normalize(item.DueText)}";
+            var line = $"{title} · {Normalize(item.DueText)}";
+            var (checkbox, callbackData) = item.IsCompleted
+                ? ("☑", TaskCallbackData.BuildReopen(item.TaskId))
+                : ("☐", TaskCallbackData.BuildDone(item.TaskId));
 
-            if (item.IsCompleted)
-            {
-                // Завершённая (в снимке) задача: без действия, с отдельной отметкой (не путать с действием ✅).
-                var completedLine = $"✔ {line} (выполнено)";
-                paragraphs.Add(new TelegramRichParagraph([new TelegramRichText(completedLine)]));
-                fallbackText.Append('\n').Append(completedLine);
-                continue;
-            }
-
+            // Чекбокс — инлайн-действие в строке: ☐ завершает задачу, ☑ возвращает её. Без номера и приоритета-эмодзи.
             paragraphs.Add(new TelegramRichParagraph(
             [
-                new TelegramRichText(line + " "),
-                new TelegramRichAction("✅", TaskCallbackData.BuildDone(item.TaskId), TelegramButtonStyle.Link),
+                new TelegramRichAction(checkbox, callbackData, TelegramButtonStyle.Link),
+                new TelegramRichText(" "),
+                item.IsBold ? new TelegramRichBold(line) : (ITelegramRichInline)new TelegramRichText(line),
             ]));
-            fallbackText.Append('\n').Append(line);
+            fallbackText.Append('\n').Append(checkbox).Append(' ').Append(line);
 
-            currentRow.Add(new TelegramButton($"Выполнить {number}", TaskCallbackData.BuildDone(item.TaskId)));
+            var fallbackLabel = $"{checkbox} {Truncate(title, FallbackButtonTitleLimit)}";
+            currentRow.Add(new TelegramButton(fallbackLabel, callbackData));
             if (currentRow.Count == 2)
             {
                 fallbackButtons.Add(currentRow);
@@ -145,13 +142,7 @@ public sealed class TaskListRenderer
         return new RenderedTaskList(message, fallback);
     }
 
-    private static string PriorityEmoji(int prioritySortKey) => prioritySortKey switch
-    {
-        1 => "🔴",
-        2 => "🟠",
-        3 => "🔵",
-        _ => "⚪",
-    };
+    private static bool IsHighPriority(int prioritySortKey) => prioritySortKey <= 2;
 
     private static (string Text, DateTime? SortKey) FormatDue(TodoistDue? due)
     {
@@ -287,7 +278,7 @@ public sealed class TaskListRenderer
         string Title,
         string DueText,
         DateTime? DueSortKey,
-        string PriorityEmoji,
+        bool IsBold,
         int PrioritySortKey,
         DateTimeOffset? AddedAt);
 }

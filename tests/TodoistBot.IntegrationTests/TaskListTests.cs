@@ -28,7 +28,7 @@ public sealed class TaskListTests : IntegrationTestBase
         await RouteCallbackAsync(9201, more.CallbackData, first.MessageId);
 
         var edit = Sender.RichEdits.Last(message => message.UserId.Value == 9201);
-        edit.Text.Should().Contain("Показаны 11–12").And.Contain("11. ⚪ Задача 11");
+        edit.Text.Should().Contain("Показаны 11–12").And.Contain("Задача 11");
         edit.ButtonRows.SelectMany(row => row)
             .Should().NotContain(button => button.Text == "Показать ещё");
     }
@@ -72,7 +72,8 @@ public sealed class TaskListTests : IntegrationTestBase
 
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9203);
         // Фича 005: без выбора показываются только задачи «Входящих»; задачи проекта «Работа» не показаны.
-        message.Text.Should().Contain("Входящие").And.Contain("🔴").And.Contain("12.12.2026").And.NotContain("Отчёт");
+        // Приоритет больше не выводится эмодзи: строка без номера, высокий приоритет — жирным.
+        message.Text.Should().Contain("Входящие").And.Contain("Купить молоко").And.Contain("12.12.2026").And.NotContain("Отчёт");
     }
 
     private void ConfigureTasks(int count)

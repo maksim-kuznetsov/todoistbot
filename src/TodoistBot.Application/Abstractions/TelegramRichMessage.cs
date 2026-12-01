@@ -19,6 +19,9 @@ public interface ITelegramRichInline
 /// <summary>Обычный текст (экранируется при рендере; переводы строк сохраняются как переносы).</summary>
 public sealed record TelegramRichText(string Text) : ITelegramRichInline;
 
+/// <summary>Полужирный текст (экранируется при рендере; используется для важных задач).</summary>
+public sealed record TelegramRichBold(string Text) : ITelegramRichInline;
+
 /// <summary>Инлайн-кнопка действия внутри параграфа.</summary>
 public sealed record TelegramRichAction(
     string Label,

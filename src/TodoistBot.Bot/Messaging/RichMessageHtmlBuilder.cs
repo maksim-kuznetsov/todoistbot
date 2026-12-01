@@ -23,6 +23,9 @@ public static class RichMessageHtmlBuilder
                     case TelegramRichText text:
                         html.Append(EscapeText(text.Text));
                         break;
+                    case TelegramRichBold bold:
+                        html.Append("<b>").Append(EscapeText(bold.Text)).Append("</b>");
+                        break;
                     case TelegramRichAction action:
                         AppendButton(html, action.Label, action.CallbackData, action.Style);
                         break;

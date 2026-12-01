@@ -38,13 +38,13 @@ public sealed class HelpCommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_TasksHelpMentionsEmojiPriorityAndInlineComplete()
+    public async Task HandleAsync_TasksHelpMentionsCheckboxAndBold()
     {
         await _sut.HandleAsync(CreateContext("/help"), CancellationToken.None);
 
         await _messageSender.Received(1).SendTextAsync(
             Arg.Any<TelegramUserId>(),
-            Arg.Is<string>(text => text.Contains("приоритет-эмодзи") && text.Contains("✅") && text.Contains("новые выше")),
+            Arg.Is<string>(text => text.Contains("☐") && text.Contains("жирн") && text.Contains("новые выше")),
             Arg.Any<CancellationToken>());
     }
 

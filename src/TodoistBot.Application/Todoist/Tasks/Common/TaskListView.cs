@@ -21,7 +21,7 @@ public sealed record TaskListItem(
     string Title,
     string DueText,
     DateTime? DueSortKey,
-    string PriorityEmoji,
+    bool IsBold,
     int PrioritySortKey,
     bool IsCompleted);
 

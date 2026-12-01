@@ -1,6 +1,7 @@
 namespace TodoistBot.IntegrationTests;
 
 using FluentAssertions;
+using TodoistBot.Application.Abstractions;
 using TodoistBot.IntegrationTests.Infrastructure;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -19,18 +20,48 @@ public sealed class TaskCompletionTests : IntegrationTestBase
 
         await RouteMessageAsync(9301, "/tasks");
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9301);
-        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "Выполнить 1");
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
 
         await RouteCallbackAsync(9301, complete.CallbackData, message.MessageId);
 
         WireMock.LogEntries.Count(entry => entry.RequestMessage?.Path == "/api/v1/tasks/task-1/close").Should().Be(1);
-        Sender.RichEdits.Last(item => item.UserId.Value == 9301).Text.Should().Contain("✔ 1. ⚪ Задача 01");
+        Sender.RichEdits.Last(item => item.UserId.Value == 9301).Text.Should().Contain("Задача 01");
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("Задача выполнена"));
 
         await RouteCallbackAsync(9301, complete.CallbackData, message.MessageId);
 
         WireMock.LogEntries.Count(entry => entry.RequestMessage?.Path == "/api/v1/tasks/task-1/close").Should().Be(1);
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("уже выполнена"));
+    }
+
+    [IntegrationFact]
+    public async Task Reopen_ReturnsTaskToActive()
+    {
+        var user = await SeedUserAsync(9304);
+        await SeedBindingAsync(user);
+        ConfigureTasks();
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks/task-1/close").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(204));
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks/task-1/reopen").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(204));
+
+        await RouteMessageAsync(9304, "/tasks");
+        var message = Sender.RichMessages.Last(item => item.UserId.Value == 9304);
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
+        await RouteCallbackAsync(9304, complete.CallbackData, message.MessageId);
+
+        var edit = Sender.RichEdits.Last(item => item.UserId.Value == 9304);
+        var reopen = edit.Message.Paragraphs
+            .SelectMany(paragraph => paragraph.Inlines)
+            .OfType<TelegramRichAction>()
+            .Single(action => action.Label == "☑");
+
+        await RouteCallbackAsync(9304, reopen.CallbackData, message.MessageId);
+
+        WireMock.LogEntries.Count(entry => entry.RequestMessage?.Path == "/api/v1/tasks/task-1/reopen").Should().Be(1);
+        Sender.Answers.Should().Contain(answer => answer.Text.Contains("возвращена"));
     }
 
     [IntegrationFact]
@@ -45,11 +76,11 @@ public sealed class TaskCompletionTests : IntegrationTestBase
 
         await RouteMessageAsync(9302, "/tasks");
         var message = Sender.RichMessages.Last(item => item.UserId.Value == 9302);
-        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "Выполнить 1");
+        var complete = message.ButtonRows.SelectMany(row => row).Single(button => button.Text == "☐ Задача 01");
 
         await RouteCallbackAsync(9302, complete.CallbackData, message.MessageId);
 
-        Sender.RichEdits.Last(item => item.UserId.Value == 9302).Text.Should().Contain("✔ 1. ⚪ Задача 01");
+        Sender.RichEdits.Last(item => item.UserId.Value == 9302).Text.Should().Contain("Задача 01");
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("уже выполнена или удалена"));
     }
 

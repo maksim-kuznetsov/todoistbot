@@ -24,7 +24,7 @@ public sealed class TasksPageCallbackHandlerTests
         await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 11–12") && Flatten(message).Contains("11. ⚪ Задача 11")),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 11–12") && Flatten(message).Contains("Задача 11")),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         var view = await context.ViewStore.GetAsync(
@@ -154,6 +154,10 @@ public sealed class TasksPageCallbackHandlerTests
                 if (inline is TelegramRichText text)
                 {
                     builder.Append(text.Text);
+                }
+                else if (inline is TelegramRichBold bold)
+                {
+                    builder.Append(bold.Text);
                 }
             }
 

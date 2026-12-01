@@ -33,4 +33,10 @@ public interface ITodoistApiClient
         string accessToken,
         string taskId,
         CancellationToken cancellationToken);
+
+    /// <summary>Вернуть завершённую задачу в активные.</summary>
+    Task<Result> ReopenTaskAsync(
+        string accessToken,
+        string taskId,
+        CancellationToken cancellationToken);
 }

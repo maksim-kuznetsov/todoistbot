@@ -47,6 +47,23 @@ public sealed class CallbackDispatcherTests
     }
 
     [Fact]
+    public async Task Dispatch_TasksReopen_IsRoutedToCompletionHandler()
+    {
+        var context = new TaskTestContext();
+        var dispatcher = CreateDispatcher(context);
+
+        await dispatcher.DispatchAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildReopen("task-1")),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            TaskErrors.ViewExpired.Message,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Dispatch_UnknownCallback_ShowsSupportedCommands()
     {
         var context = new TaskTestContext();

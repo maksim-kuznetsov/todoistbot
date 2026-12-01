@@ -7,14 +7,15 @@ using TodoistBot.Bot.Messaging;
 public sealed class RichMessageHtmlBuilderTests
 {
     [Fact]
-    public void BuildHtml_RendersParagraphWithInlineCallbackButton()
+    public void BuildHtml_RendersParagraphWithInlineCheckboxAndBoldTitle()
     {
         var message = new TelegramRichMessage(
             [
                 new TelegramRichParagraph(
                 [
-                    new TelegramRichText("1. 🔴 Купить молоко · Сегодня "),
-                    new TelegramRichAction("✅", "td:tasks:done:abc", TelegramButtonStyle.Link),
+                    new TelegramRichAction("☐", "td:tasks:done:abc", TelegramButtonStyle.Link),
+                    new TelegramRichText(" "),
+                    new TelegramRichBold("Купить молоко · Сегодня"),
                 ]),
             ],
             []);
@@ -22,7 +23,19 @@ public sealed class RichMessageHtmlBuilderTests
         var html = RichMessageHtmlBuilder.BuildHtml(message);
 
         html.Should().Contain(
-            "<p>1. 🔴 Купить молоко · Сегодня <tg-button type=\"callback_data\" data=\"td:tasks:done:abc\" style=\"link\">✅</tg-button></p>");
+            "<p><tg-button type=\"callback_data\" data=\"td:tasks:done:abc\" style=\"link\">☐</tg-button> <b>Купить молоко · Сегодня</b></p>");
+    }
+
+    [Fact]
+    public void BuildHtml_EscapesBoldText()
+    {
+        var message = new TelegramRichMessage(
+            [new TelegramRichParagraph([new TelegramRichBold("<b>a&b</b>")])],
+            []);
+
+        var html = RichMessageHtmlBuilder.BuildHtml(message);
+
+        html.Should().Contain("<b>&lt;b&gt;a&amp;b&lt;/b&gt;</b>");
     }
 
     [Fact]

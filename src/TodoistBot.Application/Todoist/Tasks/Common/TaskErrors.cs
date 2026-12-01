@@ -34,6 +34,14 @@ public static class TaskErrors
         "tasks.completion_failed",
         "Не удалось выполнить задачу. Попробуйте ещё раз или откройте /tasks.");
 
+    public static readonly Error ReopenUncertain = new(
+        "tasks.reopen_uncertain",
+        "Не удалось подтвердить возврат задачи. Откройте /tasks и проверьте.");
+
+    public static readonly Error ReopenFailed = new(
+        "tasks.reopen_failed",
+        "Не удалось вернуть задачу. Попробуйте ещё раз или откройте /tasks.");
+
     public static readonly Error TaskNotFound = new(
         "tasks.not_found",
         "Задача уже выполнена или удалена. Откройте /tasks, чтобы обновить список.");

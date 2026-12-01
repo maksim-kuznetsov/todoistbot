@@ -29,7 +29,7 @@ public sealed class CompleteTaskCallbackHandlerTests
         await context.Sender.Received(1).TryEditRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
             TaskTestContext.MessageId,
-            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("✔") && Flatten(message).Contains("Первая") && Flatten(message).Contains("(выполнено)")),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Первая")),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
         await context.Sender.Received(1).AnswerCallbackAsync(
@@ -243,6 +243,108 @@ public sealed class CompleteTaskCallbackHandlerTests
         context.User.SelectedProjectId.Should().Be("work");
     }
 
+    [Fact]
+    public async Task Reopen_Success_ReopensUpdatesViewAndMessage()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context, completedFirst: true);
+        context.ApiClient
+            .ReopenTaskAsync("access", "task-1", Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildReopen("task-1")),
+            CancellationToken.None);
+
+        await context.ApiClient.Received(1).ReopenTaskAsync("access", "task-1", Arg.Any<CancellationToken>());
+        await context.ApiClient.DidNotReceive().CloseTaskAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            CompleteTaskMessages.Reopened,
+            Arg.Any<CancellationToken>());
+
+        var view = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        view.Value.Items.Single(item => item.TaskId == "task-1").IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reopen_AlreadyActive_DoesNotCallTodoist()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context, completedFirst: false);
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildReopen("task-1")),
+            CancellationToken.None);
+
+        await context.ApiClient.DidNotReceive().ReopenTaskAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            CompleteTaskMessages.AlreadyActive,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Reopen_Todoist404_KeepsCompletedAndReportsMissing()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context, completedFirst: true);
+        context.ApiClient
+            .ReopenTaskAsync("access", "task-1", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure(TaskErrors.TaskNotFound));
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildReopen("task-1")),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            TaskErrors.TaskNotFound.Message,
+            Arg.Any<CancellationToken>());
+        var view = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        view.Value.Items.Single(item => item.TaskId == "task-1").IsCompleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Reopen_RateLimited_ReportsFriendlyMessageAndKeepsCompleted()
+    {
+        var context = new TaskTestContext();
+        await SeedViewAsync(context, completedFirst: true);
+        context.ApiClient
+            .ReopenTaskAsync("access", "task-1", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure(TodoistErrors.RateLimited));
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildReopen("task-1")),
+            CancellationToken.None);
+
+        await context.Sender.Received(1).AnswerCallbackAsync(
+            "callback-id",
+            Arg.Is<string>(text => text.Contains("Слишком много запросов")),
+            Arg.Any<CancellationToken>());
+        var view = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        view.Value.Items.Single(item => item.TaskId == "task-1").IsCompleted.Should().BeTrue();
+    }
+
     private static async Task SeedViewAsync(
         TaskTestContext context,
         bool completedFirst,
@@ -270,9 +372,14 @@ public sealed class CompleteTaskCallbackHandlerTests
         {
             foreach (var inline in paragraph.Inlines)
             {
-                if (inline is TelegramRichText text)
+                switch (inline)
                 {
-                    builder.Append(text.Text);
+                    case TelegramRichText text:
+                        builder.Append(text.Text);
+                        break;
+                    case TelegramRichBold bold:
+                        builder.Append(bold.Text);
+                        break;
                 }
             }
 

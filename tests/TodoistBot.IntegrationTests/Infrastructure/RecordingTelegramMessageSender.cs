@@ -164,9 +164,14 @@ internal static class RichMessageText
         {
             foreach (var inline in paragraph.Inlines)
             {
-                if (inline is TelegramRichText text)
+                switch (inline)
                 {
-                    builder.Append(text.Text);
+                    case TelegramRichText text:
+                        builder.Append(text.Text);
+                        break;
+                    case TelegramRichBold bold:
+                        builder.Append(bold.Text);
+                        break;
                 }
             }
 

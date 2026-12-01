@@ -105,7 +105,7 @@ public sealed class TasksCommandHandlerTests
 
         await context.Sender.Received(1).SendRichMessageAsync(
             TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
-            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–10") && !Flatten(message).Contains("11. ⚪ Задача 11")),
+            Arg.Is<TelegramRichMessage>(message => Flatten(message).Contains("Показаны 1–10") && Actions(message).Count == 10),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
@@ -344,6 +344,10 @@ public sealed class TasksCommandHandlerTests
                 {
                     builder.Append(text.Text);
                 }
+                else if (inline is TelegramRichBold bold)
+                {
+                    builder.Append(bold.Text);
+                }
             }
 
             builder.Append('\n');
@@ -351,4 +355,7 @@ public sealed class TasksCommandHandlerTests
 
         return builder.ToString();
     }
+
+    private static IReadOnlyList<TelegramRichAction> Actions(TelegramRichMessage message)
+        => message.Paragraphs.SelectMany(paragraph => paragraph.Inlines).OfType<TelegramRichAction>().ToList();
 }

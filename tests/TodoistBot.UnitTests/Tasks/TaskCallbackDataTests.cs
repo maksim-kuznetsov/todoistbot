@@ -51,4 +51,34 @@ public sealed class TaskCallbackDataTests
 
         action.Should().Throw<ArgumentException>();
     }
+
+    [Fact]
+    public void ReopenCallback_RoundTripsTaskId_AndIsNotParsedAsDone()
+    {
+        var data = TaskCallbackData.BuildReopen("6XGgmFVcrG5RRjVr");
+
+        data.Length.Should().BeLessThanOrEqualTo(64);
+        TaskCallbackData.TryParseReopen(data, out var taskId).Should().BeTrue();
+        taskId.Should().Be("6XGgmFVcrG5RRjVr");
+        TaskCallbackData.TryParseDone(data, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("td:tasks:reopen:")]
+    [InlineData("td:tasks:reopen:bad task")]
+    [InlineData("td:tasks:reopen:bad:task")]
+    [InlineData("td:tasks:reopen:bad/secret")]
+    [InlineData("td:tasks:reopen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public void InvalidReopenCallbacks_AreRejected(string data)
+    {
+        TaskCallbackData.TryParseReopen(data, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void BuildReopen_RejectsInvalidTaskId()
+    {
+        var action = () => TaskCallbackData.BuildReopen("bad id");
+
+        action.Should().Throw<ArgumentException>();
+    }
 }
