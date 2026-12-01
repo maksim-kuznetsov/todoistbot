@@ -48,6 +48,17 @@ public sealed class HelpCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task HandleAsync_TasksHelpMentionsNavigationRefreshAndMutedDue()
+    {
+        await _sut.HandleAsync(CreateContext("/help"), CancellationToken.None);
+
+        await _messageSender.Received(1).SendTextAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Is<string>(text => text.Contains("Назад") && text.Contains("Показать ещё") && text.Contains("Обновить") && text.Contains("второстепен")),
+            Arg.Any<CancellationToken>());
+    }
+
     private static CommandContext CreateContext(string text)
         => new(TelegramUserId.From(7), text, new User { Id = 1, TelegramUserId = 7 });
 }

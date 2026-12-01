@@ -22,6 +22,12 @@ public sealed record TelegramRichText(string Text) : ITelegramRichInline;
 /// <summary>Полужирный текст (экранируется при рендере; используется для важных задач).</summary>
 public sealed record TelegramRichBold(string Text) : ITelegramRichInline;
 
+/// <summary>
+/// Второстепенный (приглушённый) текст (экранируется при рендере; используется для срока задачи,
+/// который не должен сливаться с названием). Отображение (например, курсив) задаёт Bot-слой.
+/// </summary>
+public sealed record TelegramRichMuted(string Text) : ITelegramRichInline;
+
 /// <summary>Инлайн-кнопка действия внутри параграфа.</summary>
 public sealed record TelegramRichAction(
     string Label,

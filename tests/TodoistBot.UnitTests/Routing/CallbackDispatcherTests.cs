@@ -104,6 +104,7 @@ public sealed class CallbackDispatcherTests
             context.Sender,
             unlinkHandler,
             context.PageHandler,
+            context.RefreshHandler,
             context.CompleteHandler,
             projectSelectionHandler,
             NullLogger<CallbackDispatcher>.Instance);

@@ -27,4 +27,14 @@ public static class TasksMessages
         "Не удалось обновить список. Отправьте /tasks, чтобы обновить.";
 
     public const string LastPage = "Это все задачи.";
+
+    /// <summary>Ответ при попытке перейти назад с первой страницы (фича 009).</summary>
+    public const string FirstPage = "Это первая страница.";
+
+    /// <summary>Успешное обновление списка кнопкой «Обновить» (фича 009).</summary>
+    public const string Refreshed = "Список обновлён.";
+
+    /// <summary>Ошибка обновления списка кнопкой «Обновить» (фича 009).</summary>
+    public const string RefreshFailed =
+        "Не удалось обновить список. Отправьте /tasks, чтобы обновить.";
 }

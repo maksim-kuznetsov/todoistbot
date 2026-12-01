@@ -79,6 +79,8 @@ public sealed class UpdateRouterTests
             taskOptions,
             NullLogger<TodoistTaskAccess>.Instance);
         var renderer = new TaskListRenderer(taskOptions);
+        var projectSelectionService = new ProjectSelectionService(taskAccess, _apiClient, _repository);
+        var taskListLoader = new TaskListLoader(_apiClient, renderer, projectSelectionService);
         var tasksPageHandler = new TasksPageCallbackHandler(
             _viewStore,
             taskAccess,
@@ -86,6 +88,15 @@ public sealed class UpdateRouterTests
             _messageSender,
             taskOptions,
             NullLogger<TasksPageCallbackHandler>.Instance);
+        var tasksRefreshHandler = new TasksRefreshCallbackHandler(
+            _viewStore,
+            taskAccess,
+            taskListLoader,
+            renderer,
+            _messageSender,
+            TimeProvider.System,
+            taskOptions,
+            NullLogger<TasksRefreshCallbackHandler>.Instance);
         var completeTaskHandler = new CompleteTaskCallbackHandler(
             _viewStore,
             taskAccess,
@@ -93,7 +104,6 @@ public sealed class UpdateRouterTests
             renderer,
             _messageSender,
             NullLogger<CompleteTaskCallbackHandler>.Instance);
-        var projectSelectionService = new ProjectSelectionService(taskAccess, _apiClient, _repository);
         var projectSelectionHandler = new ProjectSelectionCallbackHandler(
             projectSelectionService,
             _messageSender,
@@ -102,6 +112,7 @@ public sealed class UpdateRouterTests
             _messageSender,
             unlinkHandler,
             tasksPageHandler,
+            tasksRefreshHandler,
             completeTaskHandler,
             projectSelectionHandler,
             NullLogger<CallbackDispatcher>.Instance);

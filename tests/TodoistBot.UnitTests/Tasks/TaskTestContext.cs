@@ -98,6 +98,8 @@ internal sealed class TaskTestContext
 
         ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository);
 
+        Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection);
+
         AddHandler = new AddCommandHandler(
             Validator,
             Access,
@@ -107,12 +109,11 @@ internal sealed class TaskTestContext
             NullLogger<AddCommandHandler>.Instance);
         TasksHandler = new TasksCommandHandler(
             Access,
-            ApiClient,
+            Loader,
             ViewStore,
             Renderer,
             Sender,
             TimeProvider,
-            ProjectSelection,
             NullLogger<TasksCommandHandler>.Instance);
         PageHandler = new TasksPageCallbackHandler(
             ViewStore,
@@ -121,6 +122,15 @@ internal sealed class TaskTestContext
             Sender,
             Options.Create(TaskOptions),
             NullLogger<TasksPageCallbackHandler>.Instance);
+        RefreshHandler = new TasksRefreshCallbackHandler(
+            ViewStore,
+            Access,
+            Loader,
+            Renderer,
+            Sender,
+            TimeProvider,
+            Options.Create(TaskOptions),
+            NullLogger<TasksRefreshCallbackHandler>.Instance);
         CompleteHandler = new CompleteTaskCallbackHandler(
             ViewStore,
             Access,
@@ -141,6 +151,8 @@ internal sealed class TaskTestContext
     public IUserRepository UserRepository { get; } = Substitute.For<IUserRepository>();
 
     public ProjectSelectionService ProjectSelection { get; private set; } = null!;
+
+    public TaskListLoader Loader { get; private set; } = null!;
 
     public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
 
@@ -175,6 +187,8 @@ internal sealed class TaskTestContext
     public TasksCommandHandler TasksHandler { get; }
 
     public TasksPageCallbackHandler PageHandler { get; }
+
+    public TasksRefreshCallbackHandler RefreshHandler { get; }
 
     public CompleteTaskCallbackHandler CompleteHandler { get; }
 

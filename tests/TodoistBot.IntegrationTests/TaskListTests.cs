@@ -76,6 +76,58 @@ public sealed class TaskListTests : IntegrationTestBase
         message.Text.Should().Contain("Входящие").And.Contain("Купить молоко").And.Contain("12.12.2026").And.NotContain("Отчёт");
     }
 
+    [IntegrationFact]
+    public async Task Tasks_Back_ReturnsToPreviousPage()
+    {
+        var user = await SeedUserAsync(9205);
+        await SeedBindingAsync(user);
+        ConfigureTasks(25);
+        ConfigureProjects();
+
+        await RouteMessageAsync(9205, "/tasks");
+
+        var first = Sender.RichMessages.Last(message => message.UserId.Value == 9205);
+        var more = first.ButtonRows.SelectMany(row => row).Single(button => button.Text == "Показать ещё");
+        await RouteCallbackAsync(9205, more.CallbackData, first.MessageId);
+
+        var second = Sender.RichEdits.Last(message => message.UserId.Value == 9205);
+        second.Text.Should().Contain("Показаны 21–25");
+        var back = second.ButtonRows.SelectMany(row => row).Single(button => button.Text == "‹ Назад");
+        await RouteCallbackAsync(9205, back.CallbackData, first.MessageId);
+
+        var backEdit = Sender.RichEdits.Last(message => message.UserId.Value == 9205);
+        backEdit.Text.Should().Contain("Показаны 1–20");
+        backEdit.ButtonRows.SelectMany(row => row)
+            .Should().Contain(button => button.Text == "Показать ещё")
+            .And.NotContain(button => button.Text == "‹ Назад");
+    }
+
+    [IntegrationFact]
+    public async Task Tasks_Refresh_UpdatesSameMessageWithoutNewMessage()
+    {
+        var user = await SeedUserAsync(9206);
+        await SeedBindingAsync(user);
+        ConfigureTasks(3);
+        ConfigureProjects();
+
+        await RouteMessageAsync(9206, "/tasks");
+
+        var first = Sender.RichMessages.Last(message => message.UserId.Value == 9206);
+        first.Text.Should().Contain("Задачи: 3").And.Contain("Задача 01");
+
+        // Список на стороне Todoist изменился (осталась одна задача).
+        WireMock.Reset();
+        ConfigureTasks(1);
+        ConfigureProjects();
+
+        var refresh = first.ButtonRows.SelectMany(row => row).Single(button => button.Text == "🔄 Обновить");
+        await RouteCallbackAsync(9206, refresh.CallbackData, first.MessageId);
+
+        var edit = Sender.RichEdits.Last(message => message.UserId.Value == 9206);
+        edit.Text.Should().Contain("Задачи: 1").And.Contain("Задача 01");
+        Sender.RichMessages.Count(message => message.UserId.Value == 9206).Should().Be(1);
+    }
+
     private void ConfigureTasks(int count)
     {
         var tasks = Enumerable.Range(1, count)

@@ -17,6 +17,7 @@ public sealed class CallbackDispatcher
     private readonly ITelegramMessageSender _messageSender;
     private readonly UnlinkCallbackHandler _unlinkHandler;
     private readonly TasksPageCallbackHandler _tasksPageHandler;
+    private readonly TasksRefreshCallbackHandler _tasksRefreshHandler;
     private readonly CompleteTaskCallbackHandler _completeTaskHandler;
     private readonly ProjectSelectionCallbackHandler _projectSelectionHandler;
     private readonly ILogger<CallbackDispatcher> _logger;
@@ -25,6 +26,7 @@ public sealed class CallbackDispatcher
         ITelegramMessageSender messageSender,
         UnlinkCallbackHandler unlinkHandler,
         TasksPageCallbackHandler tasksPageHandler,
+        TasksRefreshCallbackHandler tasksRefreshHandler,
         CompleteTaskCallbackHandler completeTaskHandler,
         ProjectSelectionCallbackHandler projectSelectionHandler,
         ILogger<CallbackDispatcher> logger)
@@ -32,6 +34,7 @@ public sealed class CallbackDispatcher
         _messageSender = messageSender;
         _unlinkHandler = unlinkHandler;
         _tasksPageHandler = tasksPageHandler;
+        _tasksRefreshHandler = tasksRefreshHandler;
         _completeTaskHandler = completeTaskHandler;
         _projectSelectionHandler = projectSelectionHandler;
         _logger = logger;
@@ -56,6 +59,13 @@ public sealed class CallbackDispatcher
         if (TasksPageCallbackHandler.CanHandle(callback.Data))
         {
             return await _tasksPageHandler
+                .HandleAsync(profile, callback, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (TasksRefreshCallbackHandler.CanHandle(callback.Data))
+        {
+            return await _tasksRefreshHandler
                 .HandleAsync(profile, callback, cancellationToken)
                 .ConfigureAwait(false);
         }

@@ -371,6 +371,126 @@ public sealed class TaskListRendererTests
         text.Should().Contain(new string('\u00A0', 4)); // depth 2 * TreeIndentSize 2
     }
 
+    // ===== Фича 009: приглушённый срок =====
+
+    [Fact]
+    public void Render_DueIsMuted_TitleIsSeparate()
+    {
+        var items = new List<TaskListItem> { TaskTestContext.Item("task-1", "Купить молоко", prioritySortKey: 1) };
+
+        var rendered = _renderer.Render(View(items));
+
+        MutedTexts(rendered.Message).Should().ContainSingle().Which.Should().Be("Без срока");
+        BoldTexts(rendered.Message).Should().ContainSingle().Which.Should().Be("Купить молоко");
+        Flatten(rendered.Message).Should().Contain("Купить молоко · Без срока");
+    }
+
+    [Fact]
+    public void Render_RegularPriority_DueStillMuted()
+    {
+        var items = new List<TaskListItem> { TaskTestContext.Item("task-1", "Обычная", prioritySortKey: 4) };
+
+        var rendered = _renderer.Render(View(items));
+
+        BoldTexts(rendered.Message).Should().BeEmpty();
+        MutedTexts(rendered.Message).Should().ContainSingle().Which.Should().Be("Без срока");
+    }
+
+    // ===== Фича 009: навигация назад/вперёд =====
+
+    [Fact]
+    public void Render_FirstPage_HasMoreAndRefresh_NoBack()
+    {
+        var items = PageItems(45);
+        var rendered = _renderer.Render(View(items, pageIndex: 0));
+
+        var buttons = Buttons(rendered.Message);
+        buttons.Should().Contain(button => button.Label == "Показать ещё" && button.CallbackData == "td:tasks:page:1");
+        buttons.Should().Contain(button => button.Label == "🔄 Обновить" && button.CallbackData == "td:tasks:refresh");
+        buttons.Should().NotContain(button => button.Label == "‹ Назад");
+    }
+
+    [Fact]
+    public void Render_MiddlePage_HasBackAndMoreAndRefresh()
+    {
+        var items = PageItems(45);
+        var rendered = _renderer.Render(View(items, pageIndex: 1));
+
+        var buttons = Buttons(rendered.Message);
+        buttons.Should().Contain(button => button.Label == "‹ Назад" && button.CallbackData == "td:tasks:page:0");
+        buttons.Should().Contain(button => button.Label == "Показать ещё" && button.CallbackData == "td:tasks:page:2");
+        buttons.Should().Contain(button => button.Label == "🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_LastPage_HasBackAndRefresh_NoMore()
+    {
+        var items = PageItems(45);
+        var rendered = _renderer.Render(View(items, pageIndex: 2));
+
+        var buttons = Buttons(rendered.Message);
+        buttons.Should().Contain(button => button.Label == "‹ Назад" && button.CallbackData == "td:tasks:page:1");
+        buttons.Should().NotContain(button => button.Label == "Показать ещё");
+        buttons.Should().Contain(button => button.Label == "🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_SinglePage_HasOnlyRefresh()
+    {
+        var items = PageItems(5);
+        var rendered = _renderer.Render(View(items));
+
+        var buttons = Buttons(rendered.Message);
+        buttons.Should().ContainSingle().Which.Label.Should().Be("🔄 Обновить");
+    }
+
+    [Fact]
+    public void Render_PageIndexBeyondRange_IsClampedToLastPage()
+    {
+        var items = PageItems(45);
+        var rendered = _renderer.Render(View(items, pageIndex: 99));
+
+        Flatten(rendered.Message).Should().Contain("Показаны 41–45");
+    }
+
+    // ===== Фича 009: fallback и уведомление =====
+
+    [Fact]
+    public void Render_Fallback_ContainsNavigationAndRefresh()
+    {
+        var items = PageItems(45);
+        var rendered = _renderer.Render(View(items, pageIndex: 1));
+
+        var fallbackButtons = rendered.Fallback.ButtonRows.SelectMany(row => row).ToList();
+        fallbackButtons.Should().Contain(button => button.Text == "‹ Назад" && button.CallbackData == "td:tasks:page:0");
+        fallbackButtons.Should().Contain(button => button.Text == "Показать ещё" && button.CallbackData == "td:tasks:page:2");
+        fallbackButtons.Should().Contain(button => button.Text == "🔄 Обновить" && button.CallbackData == "td:tasks:refresh");
+        rendered.Fallback.Text.Should().Contain("Задача 21");
+    }
+
+    [Fact]
+    public void RenderNotice_ShowsTextWithoutButtons()
+    {
+        var rendered = _renderer.RenderNotice("Активных задач нет в «Входящие».");
+
+        Flatten(rendered.Message).Should().Contain("Активных задач нет");
+        rendered.Message.ButtonRows.Should().BeEmpty();
+        rendered.Fallback.Text.Should().Contain("Активных задач нет");
+        rendered.Fallback.ButtonRows.Should().BeEmpty();
+    }
+
+    private static List<TaskListItem> PageItems(int count)
+        => Enumerable.Range(1, count)
+            .Select(index => TaskTestContext.Item($"task-{index}", $"Задача {index}", prioritySortKey: 4))
+            .ToList();
+
+    private static IReadOnlyList<string> MutedTexts(TelegramRichMessage message)
+        => message.Paragraphs
+            .SelectMany(paragraph => paragraph.Inlines)
+            .OfType<TelegramRichMuted>()
+            .Select(muted => muted.Text)
+            .ToList();
+
     private static string Flatten(TelegramRichMessage message)
     {
         var builder = new StringBuilder();
@@ -385,6 +505,9 @@ public sealed class TaskListRendererTests
                         break;
                     case TelegramRichBold bold:
                         builder.Append(bold.Text);
+                        break;
+                    case TelegramRichMuted muted:
+                        builder.Append(muted.Text);
                         break;
                 }
             }
