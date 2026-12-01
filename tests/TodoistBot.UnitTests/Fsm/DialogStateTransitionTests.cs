@@ -26,8 +26,9 @@ public sealed class DialogStateTransitionTests
         var states = new[]
         {
             DialogState.None,
-            DialogState.AwaitingTodoistToken,
+            DialogState.AwaitingTodoistAuthorization,
             DialogState.AwaitingTaskText,
+            DialogState.AwaitingUnlinkConfirmation,
         };
 
         states.Should().OnlyHaveUniqueItems();

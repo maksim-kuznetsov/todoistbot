@@ -1,16 +1,30 @@
 namespace TodoistBot.Application.Commands.Start;
 
-/// <summary>Тексты приветствия и вспомогательная логика (на русском языке).</summary>
+using TodoistBot.Domain.Entities;
+using TodoistBot.Domain.Enums;
+
+/// <summary>Тексты команды /start (на русском языке).</summary>
 public static class StartMessages
 {
-    /// <summary>Замещающее обращение, если имя пользователя недоступно.</summary>
-    public const string DefaultDisplayName = "друг";
-
     public static string ResolveDisplayName(string? firstName)
-        => string.IsNullOrWhiteSpace(firstName) ? DefaultDisplayName : firstName.Trim();
+        => string.IsNullOrWhiteSpace(firstName) ? "друг" : firstName.Trim();
 
-    public static string BuildWelcome(string displayName)
-        => $"Привет, {displayName}! Я бот для управления задачами Todoist.\n"
-         + "Аккаунт Todoist пока не привязан — привязка появится в следующих обновлениях.\n"
-         + "Введите /help, чтобы увидеть доступные команды.";
+    public static string BuildWelcome(string displayName, TodoistBinding? binding)
+    {
+        if (binding is null)
+        {
+            return $"Привет, {displayName}! Я бот для управления задачами Todoist.\n"
+                 + "Аккаунт Todoist не привязан. Отправьте /link, чтобы привязать его.\n"
+                 + "/help — список команд.";
+        }
+
+        if (binding.Status == TodoistBindingStatus.Active)
+        {
+            return $"Привет, {displayName}! Аккаунт Todoist привязан: {binding.DisplayName}.\n"
+                 + "/status — состояние привязки, /unlink — отвязать.";
+        }
+
+        return $"Привет, {displayName}! Привязка Todoist недействительна.\n"
+             + "Отправьте /link, чтобы привязать аккаунт заново.";
+    }
 }

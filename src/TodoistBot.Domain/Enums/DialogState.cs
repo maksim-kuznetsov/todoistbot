@@ -8,9 +8,12 @@ public enum DialogState
     /// <summary>Диалог не начат / ожидание команды.</summary>
     None = 0,
 
-    /// <summary>Ожидается ввод API-токена Todoist (зарезервировано для следующих инкрементов).</summary>
-    AwaitingTodoistToken = 1,
+    /// <summary>Ожидается завершение авторизации Todoist по выданной ссылке.</summary>
+    AwaitingTodoistAuthorization = 1,
 
     /// <summary>Ожидается текст новой задачи (зарезервировано для следующих инкрементов).</summary>
     AwaitingTaskText = 2,
+
+    /// <summary>Ожидается подтверждение отвязки аккаунта Todoist.</summary>
+    AwaitingUnlinkConfirmation = 3,
 }

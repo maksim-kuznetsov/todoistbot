@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\TodoistBot.Domain\TodoistBot.Domain.csproj" />
     <ProjectReference Include="..\..\src\TodoistBot.Application\TodoistBot.Application.csproj" />
     <ProjectReference Include="..\..\src\TodoistBot.Infrastructure\TodoistBot.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TodoistBot.Bot\TodoistBot.Bot.csproj" />
   </ItemGroup>
 
 </Project>

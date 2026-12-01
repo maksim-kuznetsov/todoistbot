@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: todobot
+      POSTGRES_USER: todobot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - todobot-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todobot -d todobot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      TelegramBot__Token: ${TELEGRAM_BOT_TOKEN:?Задайте TELEGRAM_BOT_TOKEN в .env}
+      TelegramBot__PollingEnabled: "true"
+      Database__Provider: Postgres
+      Database__ConnectionString: Host=db;Port=5432;Database=todobot;Username=todobot;Password=${POSTGRES_PASSWORD}
+      Database__ApplyMigrationsOnStartup: "true"
+      Todoist__ClientId: ${TODOIST_CLIENT_ID:?Задайте TODOIST_CLIENT_ID в .env}
+      Todoist__ClientSecret: ${TODOIST_CLIENT_SECRET:?Задайте TODOIST_CLIENT_SECRET в .env}
+      Todoist__RedirectUri: ${TODOIST_REDIRECT_URI:?Задайте TODOIST_REDIRECT_URI в .env}
+      DataProtection__KeysPath: /data/keys
+    ports:
+      - "8080:8080"
+    volumes:
+      - todobot-keys:/data/keys
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  todobot-db:
+  todobot-keys:

@@ -1,28 +1,71 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Serilog;
 using Telegram.Bot;
 using TodoistBot.Application;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Configuration;
 using TodoistBot.Bot.Configuration;
+using TodoistBot.Bot.Endpoints;
 using TodoistBot.Bot.Logging;
 using TodoistBot.Bot.Messaging;
 using TodoistBot.Bot.Polling;
 using TodoistBot.Infrastructure;
 using TodoistBot.Infrastructure.Configuration;
+using AppDataProtectionOptions = TodoistBot.Infrastructure.Configuration.DataProtectionOptions;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Структурированное логирование Serilog с маскировкой чувствительных данных (FR-009, принцип V).
 builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", Serilog.Events.LogEventLevel.Warning)
     .Enrich.FromLogContext()
     .Destructure.With<SensitiveDataDestructuringPolicy>()
     .WriteTo.Console()
     .WriteTo.File("logs/todobot-.log", rollingInterval: RollingInterval.Day));
 
+// Не логировать query string OAuth callback (code/state) стандартными логами ASP.NET Core.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+
 // Конфигурация через Options Pattern (User Secrets / переменные окружения).
 builder.Services.Configure<TelegramBotOptions>(builder.Configuration.GetSection(TelegramBotOptions.SectionName));
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
+builder.Services.Configure<AppDataProtectionOptions>(builder.Configuration.GetSection(AppDataProtectionOptions.SectionName));
+
+builder.Services.AddOptions<TodoistOptions>()
+    .Bind(builder.Configuration.GetSection(TodoistOptions.SectionName))
+    .Validate(
+        options => !string.IsNullOrWhiteSpace(options.ClientId),
+        "Не задан Todoist:ClientId.")
+    .Validate(
+        options => !string.IsNullOrWhiteSpace(options.ClientSecret),
+        "Не задан Todoist:ClientSecret.")
+    .Validate(
+        options => Uri.TryCreate(options.RedirectUri, UriKind.Absolute, out _),
+        "Todoist:RedirectUri должен быть абсолютным URL.")
+    .Validate(
+        options => options.PendingLinkLifetimeMinutes > 0,
+        "Todoist:PendingLinkLifetimeMinutes должен быть положительным.")
+    .Validate(
+        options => options.UnlinkConfirmationLifetimeMinutes > 0,
+        "Todoist:UnlinkConfirmationLifetimeMinutes должен быть положительным.")
+    .ValidateOnStart();
+
+var dataProtectionOptions = builder.Configuration
+    .GetSection(AppDataProtectionOptions.SectionName)
+    .Get<AppDataProtectionOptions>() ?? new AppDataProtectionOptions();
+
+var keysPath = Path.IsPathRooted(dataProtectionOptions.KeysPath)
+    ? dataProtectionOptions.KeysPath
+    : Path.Combine(builder.Environment.ContentRootPath, dataProtectionOptions.KeysPath);
+
+Directory.CreateDirectory(keysPath);
+
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("TodoistBot")
+    .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
@@ -42,16 +85,24 @@ builder.Services.AddSingleton<ITelegramBotClient>(serviceProvider =>
     return new TelegramBotClient(options.Token);
 });
 
-builder.Services.AddHostedService<LongPollingService>();
+if (builder.Configuration.GetValue("TelegramBot:PollingEnabled", true))
+{
+    builder.Services.AddHostedService<LongPollingService>();
+}
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+var applyMigrations = builder.Configuration.GetValue(
+    "Database:ApplyMigrationsOnStartup",
+    app.Environment.IsDevelopment());
+
+if (applyMigrations)
 {
     await app.Services.ApplyMigrationsAsync();
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapTodoistOAuthEndpoints();
 
 app.Run();
 

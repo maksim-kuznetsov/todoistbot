@@ -21,6 +21,10 @@ public sealed class SensitiveDataDestructuringPolicy : IDestructuringPolicy
         "secret",
         "apikey",
         "accesstoken",
+        "refreshtoken",
+        "clientsecret",
+        "oauthstate",
+        "authorizationcode",
     };
 
     public bool TryDestructure(

@@ -6,15 +6,15 @@ using TodoistBot.Application.Users;
 using TodoistBot.Domain.Results;
 
 /// <summary>
-/// Роутер входящих апдейтов. Порядок обработки — по
-/// specs/001-telegram-bot-scaffold/contracts/update-router.md: взять блокировку по
+/// Роутер входящих апдейтов. Порядок обработки: взять блокировку по
 /// <see cref="Abstractions.TelegramUserProfile.TelegramUserId"/>, обеспечить регистрацию
-/// пользователя, затем направить в срез.
+/// пользователя, обработать ожидающее состояние и направить в срез.
 /// </summary>
 public sealed class UpdateRouter : IBotUpdateRouter
 {
     private readonly ITelegramUserLock _userLock;
     private readonly UserRegistrationService _registrationService;
+    private readonly DialogStateGuard _stateGuard;
     private readonly CommandDispatcher _commandDispatcher;
     private readonly CallbackDispatcher _callbackDispatcher;
     private readonly ILogger<UpdateRouter> _logger;
@@ -22,12 +22,14 @@ public sealed class UpdateRouter : IBotUpdateRouter
     public UpdateRouter(
         ITelegramUserLock userLock,
         UserRegistrationService registrationService,
+        DialogStateGuard stateGuard,
         CommandDispatcher commandDispatcher,
         CallbackDispatcher callbackDispatcher,
         ILogger<UpdateRouter> logger)
     {
         _userLock = userLock;
         _registrationService = registrationService;
+        _stateGuard = stateGuard;
         _commandDispatcher = commandDispatcher;
         _callbackDispatcher = callbackDispatcher;
         _logger = logger;
@@ -48,10 +50,22 @@ public sealed class UpdateRouter : IBotUpdateRouter
             .ConfigureAwait(false);
 
         var context = new CommandContext(profile.TelegramUserId, text, user);
+        var guardResult = await _stateGuard
+            .HandleAsync(context, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (guardResult is not null)
+        {
+            return guardResult;
+        }
+
         return await _commandDispatcher.DispatchAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<Result> RouteCallbackAsync(TelegramUserProfile profile, string callbackData, CancellationToken cancellationToken)
+    public async Task<Result> RouteCallbackAsync(
+        TelegramUserProfile profile,
+        TelegramCallback callback,
+        CancellationToken cancellationToken)
     {
         _logger.LogInformation(
             "Входящий callback TelegramUserId={TelegramUserId}",
@@ -63,6 +77,8 @@ public sealed class UpdateRouter : IBotUpdateRouter
             .GetOrCreateOrUpdateAsync(profile, cancellationToken)
             .ConfigureAwait(false);
 
-        return await _callbackDispatcher.DispatchAsync(profile, callbackData, cancellationToken).ConfigureAwait(false);
+        return await _callbackDispatcher
+            .DispatchAsync(profile, callback, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

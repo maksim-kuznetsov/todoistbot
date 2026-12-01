@@ -55,6 +55,13 @@ appsettings.Local.json
 secrets.json
 *.pfx
 *.snk
+.env
+.env.*
+!.env.example
+
+# Ключи Data Protection (шифрование токенов Todoist)
+data-protection-keys/
+*.key
 
 # OS
 .DS_Store

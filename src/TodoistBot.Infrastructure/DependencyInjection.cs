@@ -3,12 +3,15 @@ namespace TodoistBot.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Domain.Abstractions;
 using TodoistBot.Infrastructure.Concurrency;
 using TodoistBot.Infrastructure.Configuration;
 using TodoistBot.Infrastructure.Persistence;
 using TodoistBot.Infrastructure.Persistence.Repositories;
+using TodoistBot.Infrastructure.Security;
+using TodoistBot.Infrastructure.Todoist;
 
 /// <summary>Регистрация инфраструктурных сервисов.</summary>
 public static class DependencyInjection
@@ -25,7 +28,9 @@ public static class DependencyInjection
             {
                 case "postgres":
                 case "postgresql":
-                    options.UseNpgsql(databaseOptions.ConnectionString);
+                    options.UseNpgsql(
+                        databaseOptions.ConnectionString,
+                        npgsql => npgsql.MigrationsAssembly("TodoistBot.Migrations.Postgres"));
                     break;
                 default:
                     options.UseSqlite(databaseOptions.ConnectionString);
@@ -34,7 +39,24 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<ITodoistBindingRepository, TodoistBindingRepository>();
+        services.AddScoped<ITodoistAuthorizationRequestRepository, TodoistAuthorizationRequestRepository>();
         services.AddSingleton<ITelegramUserLock, TelegramUserLock>();
+        services.AddSingleton<ITodoistTokenProtector, DataProtectionTodoistTokenProtector>();
+
+        services.AddHttpClient<ITodoistOAuthClient, TodoistOAuthClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
+
+        services.AddHttpClient<ITodoistApiClient, TodoistApiClient>()
+            .AddStandardResilienceHandler(options =>
+            {
+                options.Retry.MaxRetryAttempts = 3;
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(10);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+            });
 
         return services;
     }

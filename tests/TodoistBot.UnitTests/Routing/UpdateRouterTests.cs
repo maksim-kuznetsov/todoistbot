@@ -8,6 +8,7 @@ using TodoistBot.Application.Commands.Help;
 using TodoistBot.Application.Commands.Start;
 using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Application.Users;
 using TodoistBot.Domain.Abstractions;
 using TodoistBot.Domain.Entities;
@@ -17,6 +18,11 @@ public sealed class UpdateRouterTests
 {
     private readonly ITelegramMessageSender _messageSender = Substitute.For<ITelegramMessageSender>();
     private readonly IUserRepository _repository = Substitute.For<IUserRepository>();
+    private readonly ITodoistBindingRepository _bindingRepository = Substitute.For<ITodoistBindingRepository>();
+    private readonly ITodoistAuthorizationRequestRepository _requestRepository =
+        Substitute.For<ITodoistAuthorizationRequestRepository>();
+    private readonly ITodoistOAuthClient _oAuthClient = Substitute.For<ITodoistOAuthClient>();
+    private readonly ITodoistTokenProtector _tokenProtector = Substitute.For<ITodoistTokenProtector>();
     private readonly ITelegramUserLock _userLock = CreateLock();
     private readonly UpdateRouter _sut;
 
@@ -34,17 +40,37 @@ public sealed class UpdateRouterTests
 
         var handlers = new ICommandHandler[]
         {
-            new StartCommandHandler(_messageSender, NullLogger<StartCommandHandler>.Instance),
+            new StartCommandHandler(
+                _messageSender,
+                _bindingRepository,
+                NullLogger<StartCommandHandler>.Instance),
             new HelpCommandHandler(_messageSender, NullLogger<HelpCommandHandler>.Instance),
             new UnknownMessageHandler(_messageSender, NullLogger<UnknownMessageHandler>.Instance),
         };
 
         var commandDispatcher = new CommandDispatcher(handlers);
-        var callbackDispatcher = new CallbackDispatcher(_messageSender, NullLogger<CallbackDispatcher>.Instance);
+        var unlinkHandler = new UnlinkCallbackHandler(
+            _bindingRepository,
+            _oAuthClient,
+            _tokenProtector,
+            _messageSender,
+            TimeProvider.System,
+            NullLogger<UnlinkCallbackHandler>.Instance);
+        var callbackDispatcher = new CallbackDispatcher(
+            _messageSender,
+            unlinkHandler,
+            NullLogger<CallbackDispatcher>.Instance);
+        var stateGuard = new DialogStateGuard(
+            _requestRepository,
+            _bindingRepository,
+            _repository,
+            _messageSender,
+            NullLogger<DialogStateGuard>.Instance);
 
         _sut = new UpdateRouter(
             _userLock,
             registrationService,
+            stateGuard,
             commandDispatcher,
             callbackDispatcher,
             NullLogger<UpdateRouter>.Instance);
@@ -95,7 +121,10 @@ public sealed class UpdateRouterTests
     [Fact]
     public async Task RouteCallbackAsync_RepliesWithFallback()
     {
-        var result = await _sut.RouteCallbackAsync(CreateProfile(55), "some:data", CancellationToken.None);
+        var result = await _sut.RouteCallbackAsync(
+            CreateProfile(55),
+            new TelegramCallback("cb-1", "some:data", null),
+            CancellationToken.None);
 
         result.IsFailure.Should().BeTrue();
         await _messageSender.Received(1).SendTextAsync(

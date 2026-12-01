@@ -6,6 +6,10 @@ using TodoistBot.Application.Commands.Help;
 using TodoistBot.Application.Commands.Start;
 using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Link;
+using TodoistBot.Application.Todoist.Status;
+using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Application.Users;
 
 /// <summary>Регистрация сервисов прикладного слоя.</summary>
@@ -18,11 +22,20 @@ public static class DependencyInjection
         services.AddScoped<UserRegistrationService>();
         services.AddScoped<CommandDispatcher>();
         services.AddScoped<CallbackDispatcher>();
+        services.AddScoped<DialogStateGuard>();
         services.AddScoped<IBotUpdateRouter, UpdateRouter>();
+
+        services.AddScoped<StartTodoistAuthorizationService>();
+        services.AddScoped<CompleteAuthorizationService>();
+        services.AddScoped<TodoistTokenManager>();
+        services.AddScoped<UnlinkCallbackHandler>();
 
         // Порядок важен: специфичные обработчики до ловушки UnknownMessageHandler.
         services.AddScoped<ICommandHandler, StartCommandHandler>();
         services.AddScoped<ICommandHandler, HelpCommandHandler>();
+        services.AddScoped<ICommandHandler, LinkCommandHandler>();
+        services.AddScoped<ICommandHandler, StatusCommandHandler>();
+        services.AddScoped<ICommandHandler, UnlinkCommandHandler>();
         services.AddScoped<ICommandHandler, UnknownMessageHandler>();
 
         return services;

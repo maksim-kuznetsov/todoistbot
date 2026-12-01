@@ -4,8 +4,10 @@
     <Project Path="src/TodoistBot.Bot/TodoistBot.Bot.csproj" />
     <Project Path="src/TodoistBot.Domain/TodoistBot.Domain.csproj" />
     <Project Path="src/TodoistBot.Infrastructure/TodoistBot.Infrastructure.csproj" />
+    <Project Path="src/TodoistBot.Migrations.Postgres/TodoistBot.Migrations.Postgres.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TodoistBot.IntegrationTests/TodoistBot.IntegrationTests.csproj" />
     <Project Path="tests/TodoistBot.UnitTests/TodoistBot.UnitTests.csproj" />
   </Folder>
 </Solution>

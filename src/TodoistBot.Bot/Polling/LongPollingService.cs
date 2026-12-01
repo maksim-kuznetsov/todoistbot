@@ -98,7 +98,15 @@ public sealed class LongPollingService : BackgroundService
 
         using var scope = _scopeFactory.CreateScope();
         var router = scope.ServiceProvider.GetRequiredService<IBotUpdateRouter>();
-        await router.RouteCallbackAsync(profile, callbackQuery.Data ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        await router
+            .RouteCallbackAsync(
+                profile,
+                new TelegramCallback(
+                    callbackQuery.Id,
+                    callbackQuery.Data ?? string.Empty,
+                    callbackQuery.Message?.MessageId),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken)

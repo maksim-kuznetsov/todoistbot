@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TodoistBot.Infrastructure\TodoistBot.Infrastructure.csproj" />
+    <ProjectReference Include="..\TodoistBot.Migrations.Postgres\TodoistBot.Migrations.Postgres.csproj" />
     <ProjectReference Include="..\TodoistBot.Application\TodoistBot.Application.csproj" />
   </ItemGroup>
 
