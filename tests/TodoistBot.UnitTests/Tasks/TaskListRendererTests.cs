@@ -159,4 +159,31 @@ public sealed class TaskListRendererTests
             pageIndex,
             DateTimeOffset.UtcNow,
             items);
+
+    // Фича 005: заголовок показывает проект; счётчики по отфильтрованному набору.
+    [Fact]
+    public void Render_ShowsProjectHeader_AndCountsFilteredSet()
+    {
+        var items = new[]
+        {
+            TaskTestContext.Item("1", "A"),
+            TaskTestContext.Item("2", "B"),
+        };
+        var view = new TaskListView(1, "acc", 5, 0, DateTimeOffset.UtcNow, items, "work", "Работа", false);
+
+        var rendered = _renderer.Render(view);
+
+        rendered.Text.Should().StartWith("Проект «Работа».");
+        rendered.Text.Should().Contain("Задачи: 2").And.Contain("Показаны 1–2");
+    }
+
+    [Fact]
+    public void Render_InboxProject_Header()
+    {
+        var view = new TaskListView(1, "acc", 5, 0, DateTimeOffset.UtcNow, new[] { TaskTestContext.Item("1", "A") }, "inbox", "Входящие", true);
+
+        var rendered = _renderer.Render(view);
+
+        rendered.Text.Should().Contain("Проект «Входящие».");
+    }
 }

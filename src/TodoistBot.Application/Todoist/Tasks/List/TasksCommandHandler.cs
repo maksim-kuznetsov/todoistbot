@@ -4,10 +4,15 @@ using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
+using TodoistBot.Domain.ValueObjects;
 
-/// <summary>Срез /tasks: загрузка активных задач, сортировка, первая страница и снимок.</summary>
+/// <summary>
+/// Срез /tasks: загрузка активных задач, фильтрация по эффективному проекту (фича 005),
+/// сортировка, первая страница и снимок. Выбор проекта фичи 004; без смены выбора.
+/// </summary>
 public sealed class TasksCommandHandler : ICommandHandler
 {
     private readonly TodoistTaskAccess _access;
@@ -16,6 +21,7 @@ public sealed class TasksCommandHandler : ICommandHandler
     private readonly TaskListRenderer _renderer;
     private readonly ITelegramMessageSender _messageSender;
     private readonly TimeProvider _timeProvider;
+    private readonly ProjectSelectionService _projectSelectionService;
     private readonly ILogger<TasksCommandHandler> _logger;
 
     public TasksCommandHandler(
@@ -25,6 +31,7 @@ public sealed class TasksCommandHandler : ICommandHandler
         TaskListRenderer renderer,
         ITelegramMessageSender messageSender,
         TimeProvider timeProvider,
+        ProjectSelectionService projectSelectionService,
         ILogger<TasksCommandHandler> logger)
     {
         _access = access;
@@ -33,6 +40,7 @@ public sealed class TasksCommandHandler : ICommandHandler
         _renderer = renderer;
         _messageSender = messageSender;
         _timeProvider = timeProvider;
+        _projectSelectionService = projectSelectionService;
         _logger = logger;
     }
 
@@ -41,10 +49,12 @@ public sealed class TasksCommandHandler : ICommandHandler
 
     public async Task<Result> HandleAsync(CommandContext context, CancellationToken cancellationToken)
     {
+        // per-user lock оборачивает обработчик (UpdateRouter); чтение выбора + формирование отфильтрованного списка
+        // выполняются внутри одного _access.ExecuteAsync и согласованы для пользователя.
         var execution = await _access
             .ExecuteAsync(
                 context.TelegramUserId,
-                LoadTasksAsync,
+                (access, token) => LoadTasksAsync(context.TelegramUserId, access, token),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -64,7 +74,10 @@ public sealed class TasksCommandHandler : ICommandHandler
         if (items.Count == 0)
         {
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, TasksMessages.Empty, cancellationToken)
+                .SendTextAsync(
+                    context.TelegramUserId,
+                    TasksMessages.EmptyInProject(execution.Value.Value.ProjectName, execution.Value.Value.IsInbox),
+                    cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Список задач пуст TelegramUserId={TelegramUserId}",
@@ -79,7 +92,10 @@ public sealed class TasksCommandHandler : ICommandHandler
             0,
             0,
             now,
-            items);
+            items,
+            execution.Value.Value.ProjectFilterId,
+            execution.Value.Value.ProjectName,
+            execution.Value.Value.IsInbox);
         var rendered = _renderer.Render(draftView);
         var sent = await _messageSender
             .SendTextWithKeyboardAsync(
@@ -116,6 +132,7 @@ public sealed class TasksCommandHandler : ICommandHandler
     }
 
     private async Task<Result<TaskListData>> LoadTasksAsync(
+        TelegramUserId telegramUserId,
         TodoistAccessContext access,
         CancellationToken cancellationToken)
     {
@@ -135,15 +152,77 @@ public sealed class TasksCommandHandler : ICommandHandler
             return Result.Failure<TaskListData>(projects.Error);
         }
 
-        var projectNames = projects.Value
+        var projectsList = projects.Value;
+
+        // Актуальный выбор пользователя (фича 004, per-user, под тем же per-user lock); не меняется.
+        string? selectedProjectId;
+        try
+        {
+            selectedProjectId = await _projectSelectionService
+                .GetSelectedProjectIdAsync(telegramUserId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return Result.Failure<TaskListData>(TaskErrors.ListUnavailable);
+        }
+
+        var inbox = projectsList.FirstOrDefault(project => project.IsInbox);
+        var inboxId = inbox is null || string.IsNullOrWhiteSpace(inbox.Id) ? null : inbox.Id;
+        var normalizedSelected = string.IsNullOrWhiteSpace(selectedProjectId) ? null : selectedProjectId.Trim();
+
+        string effectiveProjectId;
+        string projectName;
+        bool isInbox;
+
+        if (normalizedSelected is null
+            || (inboxId is not null && string.Equals(normalizedSelected, inboxId, StringComparison.Ordinal)))
+        {
+            // Нет выбора / явный Inbox → «Входящие» (фича 004 FR-002/FR-015).
+            effectiveProjectId = inboxId ?? string.Empty;
+            projectName = ProjectMessages.InboxName;
+            isInbox = true;
+        }
+        else
+        {
+            // Выбранный проект перепроверяется по актуальному СВОЕМУ списку; иначе ProjectUnavailable, no silent-fallback.
+            var match = projectsList.FirstOrDefault(project => string.Equals(project.Id, normalizedSelected, StringComparison.Ordinal));
+            if (match is null)
+            {
+                return Result.Failure<TaskListData>(ProjectErrors.ProjectUnavailable);
+            }
+
+            effectiveProjectId = match.Id;
+            projectName = match.IsInbox ? ProjectMessages.InboxName : match.Name;
+            isInbox = match.IsInbox;
+        }
+
+        var projectNames = projectsList
+            .Where(project => !string.IsNullOrWhiteSpace(project.Id))
             .GroupBy(project => project.Id, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => group.First().IsInbox ? "Входящие" : group.First().Name,
+                group => group.First().IsInbox ? ProjectMessages.InboxName : group.First().Name,
                 StringComparer.Ordinal);
 
+        // Фильтрация по эффективному проекту ДО сортировки; не расширяет доступ; не показывает частичное.
+        var filtered = TaskProjectFilter.FilterByProject(
+            tasks.Value,
+            projectsList,
+            isInbox ? null : effectiveProjectId,
+            inboxId);
+
+        var items = _renderer.MapAndSort(filtered, projectNames);
+
         return Result.Success(new TaskListData(
-            _renderer.MapAndSort(tasks.Value, projectNames)));
+            items,
+            isInbox ? inboxId : effectiveProjectId,
+            projectName,
+            isInbox));
     }
 
     private static string MapError(Error error)
@@ -169,6 +248,11 @@ public sealed class TasksCommandHandler : ICommandHandler
             return TodoistErrors.RateLimited.Message;
         }
 
+        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
+        {
+            return ProjectErrors.ProjectUnavailable.Message;
+        }
+
         if (error.Code == TaskErrors.ListUnavailable.Code
             || error.Code == TaskErrors.OperationTimeoutCode)
         {
@@ -178,5 +262,9 @@ public sealed class TasksCommandHandler : ICommandHandler
         return error.Message;
     }
 
-    private sealed record TaskListData(IReadOnlyList<TaskListItem> Items);
+    private sealed record TaskListData(
+        IReadOnlyList<TaskListItem> Items,
+        string? ProjectFilterId,
+        string ProjectName,
+        bool IsInbox);
 }

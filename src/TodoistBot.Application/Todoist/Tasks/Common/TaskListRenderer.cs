@@ -72,7 +72,11 @@ public sealed class TaskListRenderer
         var firstNumber = startIndex + 1;
         var lastNumber = startIndex + pageItems.Count;
         var text = new StringBuilder();
-        text.Append("Задачи: ")
+        // Фича 005: заголовок показывает проект, чьи задачи перечислены; сохраняется на всех страницах.
+        text.Append("Проект «")
+            .Append(Truncate(Normalize(view.ProjectName), ProjectNameDisplayLimit))
+            .Append("».\n")
+            .Append("Задачи: ")
             .Append(total)
             .Append(". Показаны ")
             .Append(firstNumber)

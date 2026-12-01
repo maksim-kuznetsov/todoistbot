@@ -71,7 +71,8 @@ public sealed class TaskListTests : IntegrationTestBase
         await RouteMessageAsync(9203, "/tasks");
 
         var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9203);
-        message.Text.Should().Contain("Входящие").And.Contain("Работа").And.Contain("P1").And.Contain("12.12.2026");
+        // Фича 005: без выбора показываются только задачи «Входящих»; задачи проекта «Работа» не показаны.
+        message.Text.Should().Contain("Входящие").And.Contain("P1").And.Contain("12.12.2026").And.NotContain("Отчёт");
     }
 
     private void ConfigureTasks(int count)

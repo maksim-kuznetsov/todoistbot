@@ -10,7 +10,10 @@ public sealed record TaskListView(
     long MessageId,
     int PageIndex,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<TaskListItem> Items);
+    IReadOnlyList<TaskListItem> Items,
+    string? ProjectFilterId = null,
+    string ProjectName = "Входящие",
+    bool IsInbox = true);
 
 /// <summary>Элемент снимка списка задач.</summary>
 public sealed record TaskListItem(

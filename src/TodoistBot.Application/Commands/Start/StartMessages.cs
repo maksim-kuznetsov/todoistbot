@@ -21,8 +21,8 @@ public static class StartMessages
         if (binding.Status == TodoistBindingStatus.Active)
         {
             return $"Привет, {displayName}! Аккаунт Todoist привязан: {binding.DisplayName}.\n"
-                 + "/add <текст> — создать задачу в выбранном проекте (по умолчанию «Входящие»), /tasks — активные задачи.\n"
-                 + "/project — выбрать проект Todoist для новых задач.\n"
+                 + "/add <текст> — создать задачу в выбранном проекте (по умолчанию «Входящие»), /tasks — активные задачи текущего проекта (или «Входящих»).\n"
+                 + "/project — выбрать проект Todoist для новых задач и фильтрации списка /tasks.\n"
                  + "/status — состояние привязки, /unlink — отвязать.";
         }
 

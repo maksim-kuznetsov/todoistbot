@@ -99,6 +99,7 @@ internal sealed class TaskTestContext
             Renderer,
             Sender,
             TimeProvider,
+            ProjectSelection,
             NullLogger<TasksCommandHandler>.Instance);
         PageHandler = new TasksPageCallbackHandler(
             ViewStore,

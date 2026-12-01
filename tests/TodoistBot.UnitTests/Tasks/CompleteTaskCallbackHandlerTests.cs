@@ -205,6 +205,44 @@ public sealed class CompleteTaskCallbackHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    // Фича 005: завершение сохраняет поля фильтра в снимке и не ограничивается выбранным проектом.
+    [Fact]
+    public async Task Complete_PreservesProjectFilterFields_InSavedView()
+    {
+        var context = new TaskTestContext();
+        context.User.SelectedProjectId = "work";
+        var items = new[] { TaskTestContext.Item("task-1", "Первая"), TaskTestContext.Item("task-2", "Вторая") };
+        var view = new TaskListView(
+            TaskTestContext.TelegramUserIdValue,
+            "todoist-account",
+            TaskTestContext.MessageId,
+            0,
+            context.TimeProvider.GetUtcNow(),
+            items,
+            "work",
+            "Работа",
+            false);
+        await context.ViewStore.SaveAsync(view, CancellationToken.None);
+        context.ApiClient.CloseTaskAsync("access", "task-1", Arg.Any<CancellationToken>()).Returns(Result.Success());
+
+        await context.CompleteHandler.HandleAsync(
+            context.Profile(),
+            context.Callback(TaskCallbackData.BuildDone("task-1")),
+            CancellationToken.None);
+
+        var saved = await context.ViewStore.GetAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            CancellationToken.None);
+        saved.IsSuccess.Should().BeTrue();
+        saved.Value.ProjectFilterId.Should().Be("work");
+        saved.Value.ProjectName.Should().Be("Работа");
+        saved.Value.IsInbox.Should().BeFalse();
+        saved.Value.Items.Single(i => i.TaskId == "task-1").IsCompleted.Should().BeTrue();
+        // завершение не меняет выбор проекта
+        context.User.SelectedProjectId.Should().Be("work");
+    }
+
     private static async Task SeedViewAsync(
         TaskTestContext context,
         bool completedFirst,
@@ -223,5 +261,4 @@ public sealed class CompleteTaskCallbackHandlerTests
             context.TimeProvider.GetUtcNow(),
             items);
         await context.ViewStore.SaveAsync(view, CancellationToken.None);
-    }
-}
+    }}
