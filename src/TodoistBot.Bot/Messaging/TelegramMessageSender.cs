@@ -1,5 +1,6 @@
 namespace TodoistBot.Bot.Messaging;
 
+using Microsoft.Extensions.Logging;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Requests;
@@ -14,10 +15,12 @@ using TodoistBot.Domain.ValueObjects;
 public sealed class TelegramMessageSender : ITelegramMessageSender
 {
     private readonly ITelegramBotClient _botClient;
+    private readonly ILogger<TelegramMessageSender> _logger;
 
-    public TelegramMessageSender(ITelegramBotClient botClient)
+    public TelegramMessageSender(ITelegramBotClient botClient, ILogger<TelegramMessageSender> logger)
     {
         _botClient = botClient;
+        _logger = logger;
     }
 
     public async Task SendTextAsync(TelegramUserId telegramUserId, string text, CancellationToken cancellationToken)
@@ -103,6 +106,11 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
 
             return Result.Success();
         }
+        catch (ApiRequestException ex) when (IsMessageNotModified(ex))
+        {
+            // Содержимое не изменилось — редактировать нечего; это не ошибка.
+            return Result.Success();
+        }
         catch (ApiRequestException)
         {
             return Result.Failure(new Error("telegram.edit_failed", TaskMessages.EditFailed));
@@ -129,9 +137,14 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
 
             return new TelegramSentMessage(sent.MessageId);
         }
-        catch (ApiRequestException)
+        catch (ApiRequestException ex)
         {
             // Клиент не поддерживает насыщенные сообщения — деградация к plain-тексту с клавиатурой.
+            _logger.LogWarning(
+                ex,
+                "SendRichMessage не удался (код {ErrorCode}): {Description}. Деградация к тексту с клавиатурой.",
+                ex.ErrorCode,
+                ex.Message);
             return await SendTextWithKeyboardAsync(
                     telegramUserId,
                     fallback.Text,
@@ -163,8 +176,18 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
 
             return Result.Success();
         }
-        catch (ApiRequestException)
+        catch (ApiRequestException ex) when (IsMessageNotModified(ex))
         {
+            // Содержимое не изменилось — редактировать нечего; это не ошибка, деградация не нужна.
+            return Result.Success();
+        }
+        catch (ApiRequestException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "TryEditRichMessage не удался (код {ErrorCode}): {Description}. Деградация к тексту с клавиатурой.",
+                ex.ErrorCode,
+                ex.Message);
             return await TryEditTextWithKeyboardAsync(
                     telegramUserId,
                     messageId,
@@ -174,6 +197,14 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Telegram возвращает 400 «message is not modified», если новое содержимое совпадает с текущим.
+    /// Это не ошибка: сообщение уже показывает нужное состояние.
+    /// </summary>
+    private static bool IsMessageNotModified(ApiRequestException exception)
+        => exception.ErrorCode == 400
+           && exception.Message.Contains("message is not modified", StringComparison.OrdinalIgnoreCase);
 
     public async Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken)
     {
