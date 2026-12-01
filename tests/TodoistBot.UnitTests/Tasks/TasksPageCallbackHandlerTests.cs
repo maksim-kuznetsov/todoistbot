@@ -58,7 +58,7 @@ public sealed class TasksPageCallbackHandlerTests
     }
 
     [Fact]
-    public async Task More_WithExpiredView_ReportsExpired()
+    public async Task More_WithExpiredView_RebuildsListInPlace()
     {
         var context = new TaskTestContext();
 
@@ -69,7 +69,13 @@ public sealed class TasksPageCallbackHandlerTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            TasksMessages.Refreshed,
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -216,7 +222,7 @@ public sealed class TasksPageCallbackHandlerTests
     }
 
     [Fact]
-    public async Task Page_WithExpiredView_ReportsExpired()
+    public async Task Page_WithExpiredView_RebuildsListInPlace()
     {
         var context = new TaskTestContext();
 
@@ -227,7 +233,13 @@ public sealed class TasksPageCallbackHandlerTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            TasksMessages.Refreshed,
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 

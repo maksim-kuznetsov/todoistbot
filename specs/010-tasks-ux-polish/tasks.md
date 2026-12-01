@@ -127,6 +127,11 @@
 - [X] T015 [P] [US4] `HelpMessages` в `src/TodoistBot.Application/Commands/Help/HelpMessages.cs` и `StartMessages` в `src/TodoistBot.Application/Commands/Start/StartMessages.cs`: дополнить кратким упоминанием очистки команды и обновления списка после `/add` и компактного срока; прочие формулировки сохранить; RU; без секретов. (spec FR-027; research R-08.)
 - [X] T016 [P] [US4] Isolation `tests/TodoistBot.UnitTests/Tenancy/TaskIsolationTests.cs` + `tests/TodoistBot.IntegrationTests/TaskIsolationTests.cs`: `/add` обновляет/удаляет только список своего `TelegramUserId`; чужой снимок/сообщение недоступны; секретов нет. (Depends T011.) Цитаты `data-model.md` `ITaskListViewStore.GetLatestAsync`, `TaskListView.OwnerTelegramUserId`, `TaskListView.MessageId`.
 
+### User Story 5 (дополнение) - Авто-восстановление устаревшего списка (Priority: P2)
+
+- [X] T021 [US5] `TaskListRefresher` — перенос `AddTaskListRefresher` из `Tasks/Add` в `src/TodoistBot.Application/Todoist/Tasks/Common/TaskListRefresher.cs`: методы `RefreshLatestAsync` (для `/add`), `RefreshAsync(view)` (сохраняет страницу, проверяет аккаунт) и `RebuildAsync(messageId)` (страница 0, без снимка); общее ядро «загрузить + отрисовать + edit того же сообщения; при неудаче — удалить и отправить свежий». Обновить `AddCommandHandler` (`RefreshLatestAsync`), `Application/DependencyInjection`, `TaskTestContext`. Цитаты `data-model.md` `TaskListRefresher.RefreshAsync`, `TaskListRefresher.RebuildAsync`, `TaskListView.MessageId`, `TaskListView.PageIndex`; контракт `contracts/stale-list-recovery.md` §2.
+- [X] T022 [US5] Перестройка устаревшего списка при отсутствии снимка: `TasksRefreshCallbackHandler` и `TasksPageCallbackHandler` (`RebuildAsync`), `CompleteTaskCallbackHandler` (действие по `task id` из callback + `RebuildAsync`). Тесты `TasksRefreshCallbackHandlerTests`/`TasksPageCallbackHandlerTests`/`CompleteTaskCallbackHandlerTests`/`CallbackDispatcherTests`/`Tenancy/TaskIsolationTests` + интеграционные `TaskListTests`/`TaskIsolationTests`. Цитаты `data-model.md` `TaskListRefresher.RebuildAsync`; контракт `contracts/stale-list-recovery.md` §3/§4.
+
 **Checkpoint**: All user stories independently functional
 
 ---
@@ -224,7 +229,7 @@ Every constrained field below has an explicit `data-model.md` + `Entity.field` c
 - `TaskListSnapshot.Items`, `TaskListSnapshot.ProjectFilterId`, `TaskListSnapshot.ProjectName`, `TaskListSnapshot.IsInbox`
 - `TaskManagementOptions.PageSize`, `TaskManagementOptions.MaxTitleLength`
 - `RenderedTaskList.Message`, `RenderedTaskList.Fallback`
-- `AddTaskListRefresher.RefreshAsync`
+- `TaskListRefresher.RefreshAsync`, `TaskListRefresher.RebuildAsync`, `TaskListRefresher.RefreshLatestAsync`
 
 ---
 

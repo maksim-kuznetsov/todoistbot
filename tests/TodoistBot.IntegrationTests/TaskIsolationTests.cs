@@ -63,7 +63,7 @@ public sealed class TaskIsolationTests : IntegrationTestBase
     }
 
     [IntegrationFact]
-    public async Task Tasks_Refresh_ForeignMessage_IsRejected()
+    public async Task Tasks_Refresh_ForeignMessage_RebuildsOwnListWithoutLeaking()
     {
         var userA = await SeedUserAsync(9505);
         var userB = await SeedUserAsync(9506);
@@ -80,7 +80,13 @@ public sealed class TaskIsolationTests : IntegrationTestBase
         var refreshA = messageA.ButtonRows.SelectMany(row => row).Single(button => button.Text == "🔄 Обновить");
         await RouteCallbackAsync(9506, refreshA.CallbackData, messageA.MessageId);
 
-        Sender.Answers.Should().Contain(answer => answer.Text.Contains("устарел"));
+        // Список перестраивается из данных пользователя B (его токен), а не из чужого снимка A.
+        Sender.RichEdits.Should().Contain(edit =>
+            edit.UserId.Value == 9506
+            && edit.MessageId == messageA.MessageId
+            && edit.Text.Contains("Задача B")
+            && !edit.Text.Contains("Задача A"));
+        Sender.Answers.Should().NotContain(answer => answer.Text.Contains("устарел"));
     }
 
     [IntegrationFact]

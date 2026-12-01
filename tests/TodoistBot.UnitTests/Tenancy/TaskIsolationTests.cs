@@ -82,7 +82,7 @@ public sealed class TaskIsolationTests
     // ===== Фича 009: навигация и обновление изолированы =====
 
     [Fact]
-    public async Task Page_WithForeignMessageId_ReportsExpired()
+    public async Task Page_WithForeignMessageId_RebuildsRequestedMessageOnly()
     {
         var context = new TaskTestContext();
         var view = new TaskListView(
@@ -99,20 +99,23 @@ public sealed class TaskIsolationTests
             new TelegramCallback("callback-id", TaskCallbackData.BuildPage(1), 456),
             CancellationToken.None);
 
-        await context.Sender.Received(1).AnswerCallbackAsync(
-            "callback-id",
-            TaskErrors.ViewExpired.Message,
-            Arg.Any<CancellationToken>());
-        await context.Sender.DidNotReceive().TryEditRichMessageAsync(
-            Arg.Any<TelegramUserId>(),
-            Arg.Any<int>(),
+        // Чужой снимок (123) не используется: перестраивается именно запрошенное сообщение 456,
+        // а снимок 123 остаётся нетронутым.
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            456,
             Arg.Any<TelegramRichMessage>(),
             Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
+        (await context.ViewStore.GetAsync(
+                TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+                123,
+                CancellationToken.None))
+            .IsSuccess.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Refresh_WithForeignMessageId_ReportsExpired()
+    public async Task Refresh_WithForeignMessageId_RebuildsRequestedMessageOnly()
     {
         var context = new TaskTestContext();
         var view = new TaskListView(
@@ -129,13 +132,14 @@ public sealed class TaskIsolationTests
             new TelegramCallback("callback-id", TaskCallbackData.Refresh, 456),
             CancellationToken.None);
 
-        await context.Sender.Received(1).AnswerCallbackAsync(
-            "callback-id",
-            TaskErrors.ViewExpired.Message,
+        // Данные берутся заново для запрошенного сообщения (456), а не из снимка 123.
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            456,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
-        await context.ApiClient.DidNotReceive().GetActiveTasksAsync(
-            Arg.Any<string>(),
-            Arg.Any<CancellationToken>());
+        await context.ApiClient.Received(1).GetActiveTasksAsync("access", Arg.Any<CancellationToken>());
     }
 
     // ===== Фича 010: очистка /add не трогает чужой список =====
@@ -171,7 +175,7 @@ public sealed class TaskIsolationTests
             [TaskTestContext.Item("task-1")]);
         await context.ViewStore.SaveAsync(view, CancellationToken.None);
 
-        await context.AddRefresher.RefreshAsync(TelegramUserId.From(99), CancellationToken.None);
+        await context.Refresher.RefreshLatestAsync(TelegramUserId.From(99), CancellationToken.None);
 
         await context.Sender.DidNotReceive().TryEditRichMessageAsync(
             Arg.Any<TelegramUserId>(),

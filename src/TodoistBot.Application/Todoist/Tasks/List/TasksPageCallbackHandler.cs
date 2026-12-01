@@ -17,6 +17,7 @@ public sealed class TasksPageCallbackHandler
     private readonly ITaskListViewStore _viewStore;
     private readonly TodoistTaskAccess _access;
     private readonly TaskListRenderer _renderer;
+    private readonly TaskListRefresher _refresher;
     private readonly ITelegramMessageSender _messageSender;
     private readonly TaskManagementOptions _options;
     private readonly ILogger<TasksPageCallbackHandler> _logger;
@@ -25,6 +26,7 @@ public sealed class TasksPageCallbackHandler
         ITaskListViewStore viewStore,
         TodoistTaskAccess access,
         TaskListRenderer renderer,
+        TaskListRefresher refresher,
         ITelegramMessageSender messageSender,
         IOptions<TaskManagementOptions> options,
         ILogger<TasksPageCallbackHandler> logger)
@@ -32,6 +34,7 @@ public sealed class TasksPageCallbackHandler
         _viewStore = viewStore;
         _access = access;
         _renderer = renderer;
+        _refresher = refresher;
         _messageSender = messageSender;
         _options = options.Value;
         _logger = logger;
@@ -67,8 +70,16 @@ public sealed class TasksPageCallbackHandler
 
         if (viewResult.IsFailure)
         {
+            // Снимок устарел/потерян: показываем свежий список (первую страницу) в том же сообщении.
+            var rebuilt = await _refresher
+                .RebuildAsync(profile.TelegramUserId, messageId, cancellationToken)
+                .ConfigureAwait(false);
+
             await _messageSender
-                .AnswerCallbackAsync(callback.Id, viewResult.Error.Message, cancellationToken)
+                .AnswerCallbackAsync(
+                    callback.Id,
+                    rebuilt.IsSuccess ? TasksMessages.Refreshed : TasksMessages.PageFailed,
+                    cancellationToken)
                 .ConfigureAwait(false);
             return Result.Success();
         }

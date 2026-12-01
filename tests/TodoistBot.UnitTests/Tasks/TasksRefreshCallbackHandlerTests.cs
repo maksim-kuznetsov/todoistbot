@@ -146,7 +146,7 @@ public sealed class TasksRefreshCallbackHandlerTests
     }
 
     [Fact]
-    public async Task Refresh_WithExpiredView_ReportsExpired()
+    public async Task Refresh_WithExpiredView_RebuildsListInPlace()
     {
         var context = new TaskTestContext();
 
@@ -157,7 +157,13 @@ public sealed class TasksRefreshCallbackHandlerTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            TodoistBot.Application.Todoist.Tasks.List.TasksMessages.Refreshed,
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 

@@ -133,7 +133,7 @@ public sealed class CompleteTaskCallbackHandlerTests
     }
 
     [Fact]
-    public async Task Complete_ExpiredView_ReportsExpired()
+    public async Task Complete_ExpiredView_CompletesTaskAndRebuildsList()
     {
         var context = new TaskTestContext();
 
@@ -142,9 +142,16 @@ public sealed class CompleteTaskCallbackHandlerTests
             context.Callback(TaskCallbackData.BuildDone("task-1")),
             CancellationToken.None);
 
+        await context.ApiClient.Received(1).CloseTaskAsync("access", "task-1", Arg.Any<CancellationToken>());
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            CompleteTaskMessages.Completed,
+            Arg.Any<CancellationToken>());
+        await context.Sender.Received(1).TryEditRichMessageAsync(
+            TelegramUserId.From(TaskTestContext.TelegramUserIdValue),
+            TaskTestContext.MessageId,
+            Arg.Any<TelegramRichMessage>(),
+            Arg.Any<TelegramRichFallback>(),
             Arg.Any<CancellationToken>());
     }
 

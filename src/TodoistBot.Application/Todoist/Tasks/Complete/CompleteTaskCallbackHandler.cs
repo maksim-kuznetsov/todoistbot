@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Domain.Results;
 
 /// <summary>
@@ -16,6 +17,7 @@ public sealed class CompleteTaskCallbackHandler
     private readonly TodoistTaskAccess _access;
     private readonly ITodoistApiClient _apiClient;
     private readonly TaskListRenderer _renderer;
+    private readonly TaskListRefresher _refresher;
     private readonly ITelegramMessageSender _messageSender;
     private readonly ILogger<CompleteTaskCallbackHandler> _logger;
 
@@ -24,6 +26,7 @@ public sealed class CompleteTaskCallbackHandler
         TodoistTaskAccess access,
         ITodoistApiClient apiClient,
         TaskListRenderer renderer,
+        TaskListRefresher refresher,
         ITelegramMessageSender messageSender,
         ILogger<CompleteTaskCallbackHandler> logger)
     {
@@ -31,6 +34,7 @@ public sealed class CompleteTaskCallbackHandler
         _access = access;
         _apiClient = apiClient;
         _renderer = renderer;
+        _refresher = refresher;
         _messageSender = messageSender;
         _logger = logger;
     }
@@ -65,7 +69,9 @@ public sealed class CompleteTaskCallbackHandler
 
         if (viewResult.IsFailure)
         {
-            await AnswerAsync(callback, viewResult.Error.Message, cancellationToken).ConfigureAwait(false);
+            // Снимок устарел/потерян: выполняем действие по task id из callback и перестраиваем список.
+            await RecoverStaleAsync(profile, callback, messageId, targetCompleted, taskId, cancellationToken)
+                .ConfigureAwait(false);
             return Result.Success();
         }
 
@@ -174,6 +180,55 @@ public sealed class CompleteTaskCallbackHandler
             targetCompleted,
             wasNotFound);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Действие по чекбоксу на устаревшем списке (снимка нет): завершает/возвращает задачу по её
+    /// id из callback и перестраивает список в том же сообщении. Семантика ошибок — как у обычного пути.
+    /// </summary>
+    private async Task RecoverStaleAsync(
+        TelegramUserProfile profile,
+        TelegramCallback callback,
+        long messageId,
+        bool targetCompleted,
+        string taskId,
+        CancellationToken cancellationToken)
+    {
+        var execution = await _access
+            .ExecuteAsync(
+                profile.TelegramUserId,
+                (access, token) => targetCompleted
+                    ? CloseAsync(access.AccessToken, taskId, token)
+                    : ReopenAsync(access.AccessToken, taskId, token),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var wasNotFound = execution.IsFailure
+            && string.Equals(execution.Error.Code, TaskErrors.TaskNotFound.Code, StringComparison.Ordinal);
+
+        if (execution.IsFailure && !(targetCompleted && wasNotFound))
+        {
+            await AnswerAsync(callback, MapError(execution.Error, targetCompleted), cancellationToken)
+                .ConfigureAwait(false);
+            _logger.LogInformation(
+                "Действие по устаревшему списку не удалось TelegramUserId={TelegramUserId} Completed={Completed} ErrorCode={ErrorCode}",
+                profile.TelegramUserId,
+                targetCompleted,
+                execution.Error.Code);
+            return;
+        }
+
+        var rebuilt = await _refresher
+            .RebuildAsync(profile.TelegramUserId, messageId, cancellationToken)
+            .ConfigureAwait(false);
+
+        await AnswerAsync(
+                callback,
+                rebuilt.IsSuccess
+                    ? (targetCompleted ? CompleteTaskMessages.Completed : CompleteTaskMessages.Reopened)
+                    : TasksMessages.RefreshFailed,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<Result<bool>> CloseAsync(

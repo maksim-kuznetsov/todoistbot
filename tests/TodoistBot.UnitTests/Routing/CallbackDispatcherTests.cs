@@ -6,6 +6,8 @@ using NSubstitute;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Application.Todoist.Tasks.Complete;
+using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Domain.ValueObjects;
 using TodoistBot.UnitTests.Tasks;
@@ -25,7 +27,7 @@ public sealed class CallbackDispatcherTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            TasksMessages.Refreshed,
             Arg.Any<CancellationToken>());
     }
 
@@ -42,7 +44,7 @@ public sealed class CallbackDispatcherTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            CompleteTaskMessages.Completed,
             Arg.Any<CancellationToken>());
     }
 
@@ -59,7 +61,7 @@ public sealed class CallbackDispatcherTests
 
         await context.Sender.Received(1).AnswerCallbackAsync(
             "callback-id",
-            TaskErrors.ViewExpired.Message,
+            CompleteTaskMessages.Reopened,
             Arg.Any<CancellationToken>());
     }
 

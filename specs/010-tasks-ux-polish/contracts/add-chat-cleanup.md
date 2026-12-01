@@ -33,7 +33,7 @@
 | Результат | `Result` (best-effort; не показывается пользователю) |
 | Нет `MessageId` | Удаление не выполняется |
 
-## 3. Обновление/замена открытого списка (`AddTaskListRefresher.RefreshAsync`)
+## 3. Обновление/замена открытого списка (`TaskListRefresher.RefreshLatestAsync`)
 
 ```text
 1. latest = ITaskListViewStore.GetLatestAsync(userId)

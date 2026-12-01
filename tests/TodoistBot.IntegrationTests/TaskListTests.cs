@@ -128,6 +128,27 @@ public sealed class TaskListTests : IntegrationTestBase
         Sender.RichMessages.Count(message => message.UserId.Value == 9206).Should().Be(1);
     }
 
+    [IntegrationFact]
+    public async Task Tasks_Refresh_WithStaleSnapshot_RebuildsListInPlace()
+    {
+        var user = await SeedUserAsync(9207);
+        await SeedBindingAsync(user);
+        ConfigureTasks(3);
+        ConfigureProjects();
+
+        await RouteMessageAsync(9207, "/tasks");
+        var first = Sender.RichMessages.Last(message => message.UserId.Value == 9207);
+
+        // Снимка для этого сообщения нет (эмуляция «устарел»/рестарта): список должен перестроиться
+        // в том же сообщении, без ответа «Список устарел».
+        var staleMessageId = first.MessageId + 1000;
+        await RouteCallbackAsync(9207, "td:tasks:refresh", staleMessageId);
+
+        Sender.RichEdits.Should().Contain(edit => edit.UserId.Value == 9207 && edit.MessageId == staleMessageId);
+        Sender.Answers.Should().Contain(answer => answer.Text == "Список обновлён.");
+        Sender.Answers.Should().NotContain(answer => answer.Text.Contains("устарел"));
+    }
+
     private void ConfigureTasks(int count)
     {
         var tasks = Enumerable.Range(1, count)

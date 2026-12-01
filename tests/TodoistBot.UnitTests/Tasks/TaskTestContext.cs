@@ -100,12 +100,21 @@ internal sealed class TaskTestContext
         ApiClient
             .GetProjectsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success<IReadOnlyList<TodoistProject>>(new List<TodoistProject> { new("inbox", "Inbox", true) }));
+        ApiClient
+            .GetActiveTasksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success<IReadOnlyList<TodoistTask>>(new List<TodoistTask>()));
+        ApiClient
+            .CloseTaskAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+        ApiClient
+            .ReopenTaskAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
 
         ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository);
 
         Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection);
 
-        AddRefresher = new AddTaskListRefresher(
+        Refresher = new TaskListRefresher(
             ViewStore,
             Access,
             Loader,
@@ -113,14 +122,14 @@ internal sealed class TaskTestContext
             Sender,
             TimeProvider,
             Options.Create(TaskOptions),
-            NullLogger<AddTaskListRefresher>.Instance);
+            NullLogger<TaskListRefresher>.Instance);
         AddHandler = new AddCommandHandler(
             Validator,
             Access,
             ApiClient,
             ProjectSelection,
             Sender,
-            AddRefresher,
+            Refresher,
             NullLogger<AddCommandHandler>.Instance);
         TasksHandler = new TasksCommandHandler(
             Access,
@@ -134,23 +143,21 @@ internal sealed class TaskTestContext
             ViewStore,
             Access,
             Renderer,
+            Refresher,
             Sender,
             Options.Create(TaskOptions),
             NullLogger<TasksPageCallbackHandler>.Instance);
         RefreshHandler = new TasksRefreshCallbackHandler(
             ViewStore,
-            Access,
-            Loader,
-            Renderer,
+            Refresher,
             Sender,
-            TimeProvider,
-            Options.Create(TaskOptions),
             NullLogger<TasksRefreshCallbackHandler>.Instance);
         CompleteHandler = new CompleteTaskCallbackHandler(
             ViewStore,
             Access,
             ApiClient,
             Renderer,
+            Refresher,
             Sender,
             NullLogger<CompleteTaskCallbackHandler>.Instance);
     }
@@ -169,7 +176,7 @@ internal sealed class TaskTestContext
 
     public TaskListLoader Loader { get; private set; } = null!;
 
-    public AddTaskListRefresher AddRefresher { get; private set; } = null!;
+    public TaskListRefresher Refresher { get; private set; } = null!;
 
     public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
 

@@ -37,7 +37,7 @@ public static class DependencyInjection
         services.AddScoped<TaskContentValidator>();
         services.AddScoped<TaskListRenderer>();
         services.AddScoped<TaskListLoader>();
-        services.AddScoped<AddTaskListRefresher>();
+        services.AddScoped<TaskListRefresher>();
         services.AddScoped<TodoistTaskAccess>();
         services.AddScoped<TasksPageCallbackHandler>();
         services.AddScoped<TasksRefreshCallbackHandler>();

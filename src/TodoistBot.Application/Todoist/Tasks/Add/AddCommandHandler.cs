@@ -16,7 +16,7 @@ public sealed class AddCommandHandler : ICommandHandler
     private readonly ITodoistApiClient _apiClient;
     private readonly ProjectSelectionService _projectSelection;
     private readonly ITelegramMessageSender _messageSender;
-    private readonly AddTaskListRefresher _refresher;
+    private readonly TaskListRefresher _refresher;
     private readonly ILogger<AddCommandHandler> _logger;
 
     public AddCommandHandler(
@@ -25,7 +25,7 @@ public sealed class AddCommandHandler : ICommandHandler
         ITodoistApiClient apiClient,
         ProjectSelectionService projectSelection,
         ITelegramMessageSender messageSender,
-        AddTaskListRefresher refresher,
+        TaskListRefresher refresher,
         ILogger<AddCommandHandler> logger)
     {
         _validator = validator;
@@ -107,7 +107,7 @@ public sealed class AddCommandHandler : ICommandHandler
 
         // Фича 010: обновить открытый список в том же сообщении (или заменить устаревший).
         var refreshed = await _refresher
-            .RefreshAsync(context.TelegramUserId, cancellationToken)
+            .RefreshLatestAsync(context.TelegramUserId, cancellationToken)
             .ConfigureAwait(false);
 
         // Подтверждение публикуется только если открытого списка не было: иначе новую задачу уже

@@ -68,36 +68,40 @@ public sealed record CommandContext(
 
 **Инварианты**: `MessageId` — идентификатор сообщения пользователя в Telegram (целое > 0) либо `null` (источник без идентификатора); содержимое команды по-прежнему не логируется целиком (только имя команды).
 
-## 5. Обновление/замена открытого списка (новое)
+## 5. Обновление/перестройка сообщения списка (новое)
 
-`Application/Todoist/Tasks/Add/AddTaskListRefresher.cs`.
+`Application/Todoist/Tasks/Common/TaskListRefresher.cs` (вынесен из среза `Add`, чтобы использовать в кнопке «Обновить», действиях на устаревшем списке и `/add`).
 
 ```text
-Task RefreshAsync(TelegramUserId telegramUserId, CancellationToken cancellationToken)
+Task<bool> RefreshLatestAsync(TelegramUserId telegramUserId, CancellationToken cancellationToken)
+Task<Result> RefreshAsync(TelegramUserId telegramUserId, TaskListView view, CancellationToken cancellationToken)
+Task<Result> RebuildAsync(TelegramUserId telegramUserId, long messageId, CancellationToken cancellationToken)
 ```
 
-Поведение:
+Поведение (общее ядро `ReloadAndShowAsync`):
 
 ```text
-1. latest = viewStore.GetLatestAsync(userId); провал → выход (открытого списка нет).
-2. В TodoistTaskAccess.ExecuteAsync:
-     view.TodoistAccountId ≠ access.TodoistUserId → выход (чужой/устаревший снимок).
+1. В TodoistTaskAccess.ExecuteAsync:
+     expectedAccountId ≠ null и view.TodoistAccountId ≠ access.TodoistUserId → Failure(ViewExpired).
      snapshot = TaskListLoader.LoadAsync(userId, access)   // задачи ТЕКУЩЕГО эффективного проекта
-3. Ошибка/лимит/таймаут загрузки → выход (текущий список не трогаем).
-4. snapshot.Items пусто → RenderNotice(TasksMessages.EmptyInProject(projectName, isInbox));
-     TryEditRichMessageAsync(view.MessageId); успех → RemoveAsync(view.MessageId).
-5. Иначе → totalPages = max(1, ceil(Items.Count / PageSize)); PageSize = 20;
-     newView = view { Items, ProjectFilterId, ProjectName, IsInbox,
-                      PageIndex = clamp(view.PageIndex, 0, totalPages-1), CreatedAtUtc = now };
-     Render(newView) → TryEditRichMessageAsync(view.MessageId); успех → SaveAsync(newView).
-6. Ошибка редактирования → TryDeleteMessageAsync(view.MessageId)
-     + SendRichMessageAsync(rendered) → SaveAsync(newView with { MessageId = sent.MessageId }).
+2. Ошибка/лимит/таймаут загрузки → Failure(error) (текущий список не трогаем).
+3. snapshot.Items пусто → RenderNotice(TasksMessages.EmptyInProject(projectName, isInbox));
+     TryEditRichMessageAsync(messageId); успех → RemoveAsync(messageId), Success.
+4. Иначе → totalPages = max(1, ceil(Items.Count / PageSize)); PageSize = 20;
+     newView = (userId, accountId, messageId, PageIndex = clamp(pageIndex, 0, totalPages-1), now,
+                Items, ProjectFilterId, ProjectName, IsInbox);
+     Render(newView) → TryEditRichMessageAsync(messageId); успех → SaveAsync(newView), Success.
+5. Ошибка редактирования → TryDeleteMessageAsync(messageId)
+     + SendRichMessageAsync(rendered) → SaveAsync(newView with { MessageId = sent.MessageId }), Success.
 ```
+
+- `RefreshLatestAsync` = `GetLatestAsync` (последний открытый список) + `RefreshAsync`; используется `/add`.
+- `RefreshAsync(view)` сохраняет страницу снимка и проверяет аккаунт; `RebuildAsync(messageId)` берёт страницу 0 и не требует снимка (для устаревших кнопок, где известен только `MessageId` из callback).
 
 **Инварианты**:
 
-- Новое сообщение-список не отправляется, кроме шага 6 (замена устаревшего); в норме число сообщений списка не растёт (SC-004).
-- Метод best-effort: любая ошибка не пробрасывается в `/add` и не меняет результат создания задачи.
+- Новое сообщение-список не отправляется, кроме шага 5 (замена устаревшего); в норме число сообщений списка не растёт (SC-004).
+- Для `/add` метод best-effort: любая ошибка не пробрасывается и не меняет результат создания задачи.
 - `TaskListSnapshot` (из [фичи 009](../009-tasks-nav-refresh/data-model.md)) не меняется: `(Items, ProjectFilterId, ProjectName, IsInbox)`.
 
 ## 6. Управление списком (представление, изменено)
