@@ -1,0 +1,86 @@
+namespace TodoistBot.IntegrationTests;
+
+using System.Text.Json;
+using FluentAssertions;
+using TodoistBot.IntegrationTests.Infrastructure;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+
+public sealed class TaskCreateTests : IntegrationTestBase
+{
+    [IntegrationFact]
+    public async Task Add_CreatesTaskInInboxAndConfirmsWithLink()
+    {
+        var user = await SeedUserAsync(9101);
+        await SeedBindingAsync(user);
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["id"] = "task-1",
+                    ["content"] = "Купить молоко",
+                    ["project_id"] = "inbox",
+                    ["priority"] = 1,
+                    ["checked"] = false,
+                }));
+
+        await RouteMessageAsync(9101, "/add Купить молоко");
+
+        Sender.Messages.Should().Contain(message =>
+            message.UserId.Value == 9101
+            && message.Text.Contains("Купить молоко")
+            && message.Text.Contains("https://app.todoist.com/app/task/task-1"));
+
+        var requests = WireMock.LogEntries
+            .Where(entry => entry.RequestMessage?.Path == "/api/v1/tasks")
+            .ToArray();
+        requests.Should().HaveCount(1);
+        var body = requests[0].RequestMessage?.Body ?? string.Empty;
+        using var document = JsonDocument.Parse(body);
+        document.RootElement.GetProperty("content").GetString().Should().Be("Купить молоко");
+        body.Should().NotContain("project_id");
+    }
+
+    [IntegrationFact]
+    public async Task Add_ServerError_DoesNotCreateDuplicateAndReportsUncertain()
+    {
+        var user = await SeedUserAsync(9102);
+        await SeedBindingAsync(user);
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(500));
+
+        await RouteMessageAsync(9102, "/add Тест");
+
+        Sender.Messages.Should().Contain(message =>
+            message.UserId.Value == 9102 && message.Text.Contains("Не удалось подтвердить"));
+        WireMock.LogEntries.Count(entry => entry.RequestMessage?.Path == "/api/v1/tasks").Should().Be(1);
+    }
+
+    [IntegrationFact]
+    public async Task Add_Timeout_DoesNotDuplicatePost()
+    {
+        var user = await SeedUserAsync(9103);
+        await SeedBindingAsync(user);
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithDelay(TimeSpan.FromSeconds(3))
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["id"] = "task-late",
+                    ["content"] = "Тест",
+                    ["project_id"] = "inbox",
+                    ["priority"] = 1,
+                    ["checked"] = false,
+                }));
+
+        await RouteMessageAsync(9103, "/add Тест");
+
+        Sender.Messages.Should().Contain(message =>
+            message.UserId.Value == 9103 && message.Text.Contains("Не удалось подтвердить"));
+    }
+}

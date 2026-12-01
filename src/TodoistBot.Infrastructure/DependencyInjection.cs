@@ -5,7 +5,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Abstractions;
+using TodoistBot.Infrastructure.Caching;
 using TodoistBot.Infrastructure.Concurrency;
 using TodoistBot.Infrastructure.Configuration;
 using TodoistBot.Infrastructure.Persistence;
@@ -43,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<ITodoistAuthorizationRequestRepository, TodoistAuthorizationRequestRepository>();
         services.AddSingleton<ITelegramUserLock, TelegramUserLock>();
         services.AddSingleton<ITodoistTokenProtector, DataProtectionTodoistTokenProtector>();
+        services.AddMemoryCache();
+        services.AddSingleton<ITaskListViewStore, MemoryTaskListViewStore>();
 
         services.AddHttpClient<ITodoistOAuthClient, TodoistOAuthClient>(client =>
         {
@@ -53,6 +57,7 @@ public static class DependencyInjection
             .AddStandardResilienceHandler(options =>
             {
                 options.Retry.MaxRetryAttempts = 3;
+                options.Retry.DisableForUnsafeHttpMethods();
                 options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
                 options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(10);
                 options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);

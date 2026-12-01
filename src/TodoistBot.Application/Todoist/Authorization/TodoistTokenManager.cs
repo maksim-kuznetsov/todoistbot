@@ -134,6 +134,20 @@ public sealed class TodoistTokenManager
         return Result.Success(refreshed.Value.AccessToken);
     }
 
+    public async Task InvalidateAsync(TelegramUserId telegramUserId, CancellationToken cancellationToken)
+    {
+        var binding = await _bindingRepository
+            .GetByTelegramUserIdAsync(telegramUserId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (binding is null || binding.Status == TodoistBindingStatus.Invalid)
+        {
+            return;
+        }
+
+        await MarkInvalidAsync(binding, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task MarkInvalidAsync(TodoistBinding binding, CancellationToken cancellationToken)
     {
         binding.Status = TodoistBindingStatus.Invalid;

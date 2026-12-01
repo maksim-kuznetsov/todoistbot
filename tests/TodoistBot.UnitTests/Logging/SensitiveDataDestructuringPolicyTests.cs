@@ -16,6 +16,10 @@ public sealed class SensitiveDataDestructuringPolicyTests
     [InlineData("ClientSecret")]
     [InlineData("OAuthState")]
     [InlineData("AuthorizationCode")]
+    [InlineData("Content")]
+    [InlineData("TaskTitle")]
+    [InlineData("ProjectName")]
+    [InlineData("DueDate")]
     public void TryDestructure_MasksSensitiveProperties(string propertyName)
     {
         var payload = CreatePayload(propertyName, "super-secret");
@@ -46,6 +50,10 @@ public sealed class SensitiveDataDestructuringPolicyTests
             "ClientSecret" => typeof(ClientSecretPayload),
             "OAuthState" => typeof(OAuthStatePayload),
             "AuthorizationCode" => typeof(AuthorizationCodePayload),
+            "Content" => typeof(ContentPayload),
+            "TaskTitle" => typeof(TaskTitlePayload),
+            "ProjectName" => typeof(ProjectNamePayload),
+            "DueDate" => typeof(DueDatePayload),
             _ => throw new ArgumentOutOfRangeException(nameof(propertyName)),
         };
 
@@ -69,4 +77,12 @@ public sealed class SensitiveDataDestructuringPolicyTests
     private sealed record OAuthStatePayload(string OAuthState);
 
     private sealed record AuthorizationCodePayload(string AuthorizationCode);
+
+    private sealed record ContentPayload(string Content);
+
+    private sealed record TaskTitlePayload(string TaskTitle);
+
+    private sealed record ProjectNamePayload(string ProjectName);
+
+    private sealed record DueDatePayload(string DueDate);
 }

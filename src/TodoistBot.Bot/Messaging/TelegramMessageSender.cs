@@ -1,8 +1,11 @@
 namespace TodoistBot.Bot.Messaging;
 
 using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types.ReplyMarkups;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
 /// <summary>Отправка сообщений через Telegram Bot API.</summary>
@@ -49,11 +52,7 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
         IReadOnlyList<TelegramButton> buttons,
         CancellationToken cancellationToken)
     {
-        var row = buttons
-            .Select(button => InlineKeyboardButton.WithCallbackData(button.Text, button.CallbackData))
-            .ToArray();
-
-        var keyboard = new InlineKeyboardMarkup(new[] { row });
+        var keyboard = BuildKeyboard([buttons]);
 
         await _botClient
             .SendMessage(
@@ -64,6 +63,50 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
             .ConfigureAwait(false);
     }
 
+    public async Task<TelegramSentMessage> SendTextWithKeyboardAsync(
+        TelegramUserId telegramUserId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>> buttonRows,
+        CancellationToken cancellationToken)
+    {
+        var keyboard = BuildKeyboard(buttonRows);
+        var message = await _botClient
+            .SendMessage(
+                chatId: telegramUserId.Value,
+                text: text,
+                replyMarkup: keyboard,
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        return new TelegramSentMessage(message.MessageId);
+    }
+
+    public async Task<Result> TryEditTextWithKeyboardAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>> buttonRows,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _botClient
+                .EditMessageText(
+                    chatId: telegramUserId.Value,
+                    messageId: messageId,
+                    text: text,
+                    replyMarkup: BuildKeyboard(buttonRows),
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            return Result.Success();
+        }
+        catch (ApiRequestException)
+        {
+            return Result.Failure(new Error("telegram.edit_failed", TaskMessages.EditFailed));
+        }
+    }
+
     public async Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken)
     {
         await _botClient
@@ -72,5 +115,24 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
                 text: text,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static InlineKeyboardMarkup? BuildKeyboard(
+        IReadOnlyList<IReadOnlyList<TelegramButton>> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var keyboardRows = rows
+            .Where(row => row.Count > 0)
+            .Select(row => row
+                .Select(button => InlineKeyboardButton.WithCallbackData(button.Text, button.CallbackData))
+                .ToArray())
+            .Where(row => row.Length > 0)
+            .ToArray();
+
+        return keyboardRows.Length == 0 ? null : new InlineKeyboardMarkup(keyboardRows);
     }
 }

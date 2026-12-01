@@ -2,6 +2,8 @@ namespace TodoistBot.Application.Routing;
 
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Todoist.Tasks.Complete;
+using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Domain.Results;
 
@@ -9,19 +11,25 @@ using TodoistBot.Domain.Results;
 public sealed class CallbackDispatcher
 {
     private const string FallbackText =
-        "Кнопка не поддерживается. Доступные команды: /start, /help, /link, /status, /unlink, /cancel.";
+        "Кнопка не поддерживается. Доступные команды: /start, /help, /add, /tasks, /link, /status, /unlink, /cancel.";
 
     private readonly ITelegramMessageSender _messageSender;
     private readonly UnlinkCallbackHandler _unlinkHandler;
+    private readonly TasksPageCallbackHandler _tasksPageHandler;
+    private readonly CompleteTaskCallbackHandler _completeTaskHandler;
     private readonly ILogger<CallbackDispatcher> _logger;
 
     public CallbackDispatcher(
         ITelegramMessageSender messageSender,
         UnlinkCallbackHandler unlinkHandler,
+        TasksPageCallbackHandler tasksPageHandler,
+        CompleteTaskCallbackHandler completeTaskHandler,
         ILogger<CallbackDispatcher> logger)
     {
         _messageSender = messageSender;
         _unlinkHandler = unlinkHandler;
+        _tasksPageHandler = tasksPageHandler;
+        _completeTaskHandler = completeTaskHandler;
         _logger = logger;
     }
 
@@ -37,6 +45,20 @@ public sealed class CallbackDispatcher
         if (UnlinkCallbackHandler.CanHandle(callback.Data))
         {
             return await _unlinkHandler
+                .HandleAsync(profile, callback, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (TasksPageCallbackHandler.CanHandle(callback.Data))
+        {
+            return await _tasksPageHandler
+                .HandleAsync(profile, callback, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (CompleteTaskCallbackHandler.CanHandle(callback.Data))
+        {
+            return await _completeTaskHandler
                 .HandleAsync(profile, callback, cancellationToken)
                 .ConfigureAwait(false);
         }

@@ -2,12 +2,18 @@ namespace TodoistBot.UnitTests.Routing;
 
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Commands.Help;
 using TodoistBot.Application.Commands.Start;
 using TodoistBot.Application.Commands.Unknown;
+using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Application.Todoist.Tasks.Complete;
+using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Application.Users;
 using TodoistBot.Domain.Abstractions;
@@ -23,6 +29,8 @@ public sealed class UpdateRouterTests
         Substitute.For<ITodoistAuthorizationRequestRepository>();
     private readonly ITodoistOAuthClient _oAuthClient = Substitute.For<ITodoistOAuthClient>();
     private readonly ITodoistTokenProtector _tokenProtector = Substitute.For<ITodoistTokenProtector>();
+    private readonly ITodoistApiClient _apiClient = Substitute.For<ITodoistApiClient>();
+    private readonly ITaskListViewStore _viewStore = Substitute.For<ITaskListViewStore>();
     private readonly ITelegramUserLock _userLock = CreateLock();
     private readonly UpdateRouter _sut;
 
@@ -56,9 +64,39 @@ public sealed class UpdateRouterTests
             _messageSender,
             TimeProvider.System,
             NullLogger<UnlinkCallbackHandler>.Instance);
+        var taskOptions = Options.Create(new TaskManagementOptions());
+        var tokenManager = new TodoistTokenManager(
+            _bindingRepository,
+            _oAuthClient,
+            _tokenProtector,
+            Options.Create(new TodoistOptions()),
+            TimeProvider.System,
+            NullLogger<TodoistTokenManager>.Instance);
+        var taskAccess = new TodoistTaskAccess(
+            _bindingRepository,
+            tokenManager,
+            taskOptions,
+            NullLogger<TodoistTaskAccess>.Instance);
+        var renderer = new TaskListRenderer(taskOptions);
+        var tasksPageHandler = new TasksPageCallbackHandler(
+            _viewStore,
+            taskAccess,
+            renderer,
+            _messageSender,
+            taskOptions,
+            NullLogger<TasksPageCallbackHandler>.Instance);
+        var completeTaskHandler = new CompleteTaskCallbackHandler(
+            _viewStore,
+            taskAccess,
+            _apiClient,
+            renderer,
+            _messageSender,
+            NullLogger<CompleteTaskCallbackHandler>.Instance);
         var callbackDispatcher = new CallbackDispatcher(
             _messageSender,
             unlinkHandler,
+            tasksPageHandler,
+            completeTaskHandler,
             NullLogger<CallbackDispatcher>.Instance);
         var stateGuard = new DialogStateGuard(
             _requestRepository,

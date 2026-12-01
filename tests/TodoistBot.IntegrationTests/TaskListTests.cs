@@ -1,0 +1,144 @@
+namespace TodoistBot.IntegrationTests;
+
+using FluentAssertions;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.IntegrationTests.Infrastructure;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+
+public sealed class TaskListTests : IntegrationTestBase
+{
+    [IntegrationFact]
+    public async Task Tasks_ShowsFirstPageAndMoreLoadsNextPage()
+    {
+        var user = await SeedUserAsync(9201);
+        await SeedBindingAsync(user);
+        ConfigureTasks(12);
+        ConfigureProjects();
+
+        await RouteMessageAsync(9201, "/tasks");
+
+        var first = Sender.KeyboardMessages.Last(message => message.UserId.Value == 9201);
+        first.Text.Should().Contain("Задачи: 12").And.Contain("Показаны 1–10");
+        first.ButtonRows.SelectMany(row => row)
+            .Should().Contain(button => button.Text == "Показать ещё");
+
+        var more = first.ButtonRows.SelectMany(row => row)
+            .Single(button => button.Text == "Показать ещё");
+        await RouteCallbackAsync(9201, more.CallbackData, first.MessageId);
+
+        var edit = Sender.Edits.Last(message => message.UserId.Value == 9201);
+        edit.Text.Should().Contain("Показаны 11–12").And.Contain("11. Задача 11");
+        edit.ButtonRows.SelectMany(row => row)
+            .Should().NotContain(button => button.Text == "Показать ещё");
+    }
+
+    [IntegrationFact]
+    public async Task Tasks_EmptyList_ShowsEmptyState()
+    {
+        var user = await SeedUserAsync(9202);
+        await SeedBindingAsync(user);
+        ConfigureTasks(0);
+        ConfigureProjects();
+
+        await RouteMessageAsync(9202, "/tasks");
+
+        Sender.Messages.Should().Contain(message =>
+            message.UserId.Value == 9202 && message.Text.Contains("Активных задач нет"));
+        Sender.KeyboardMessages.Should().NotContain(message => message.UserId.Value == 9202);
+    }
+
+    [IntegrationFact]
+    public async Task Tasks_ShowsProjectDueAndPriority()
+    {
+        var user = await SeedUserAsync(9203);
+        await SeedBindingAsync(user);
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["results"] = new[]
+                    {
+                        TaskJson("task-1", "Купить молоко", "inbox", 4, "2026-12-12"),
+                        TaskJson("task-2", "Отчёт", "work", 1, null),
+                    },
+                    ["next_cursor"] = null!,
+                }));
+        ConfigureProjects();
+
+        await RouteMessageAsync(9203, "/tasks");
+
+        var message = Sender.KeyboardMessages.Last(item => item.UserId.Value == 9203);
+        message.Text.Should().Contain("Входящие").And.Contain("Работа").And.Contain("P1").And.Contain("12.12.2026");
+    }
+
+    private void ConfigureTasks(int count)
+    {
+        var tasks = Enumerable.Range(1, count)
+            .Select(index => TaskJson($"task-{index}", $"Задача {index:D2}", "inbox", 1, null))
+            .ToArray();
+
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["results"] = tasks,
+                    ["next_cursor"] = null!,
+                }));
+    }
+
+    private void ConfigureProjects()
+    {
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/projects").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["results"] = new[]
+                    {
+                        new Dictionary<string, object>
+                        {
+                            ["id"] = "inbox",
+                            ["name"] = "Inbox",
+                            ["inbox_project"] = true,
+                        },
+                        new Dictionary<string, object>
+                        {
+                            ["id"] = "work",
+                            ["name"] = "Работа",
+                            ["inbox_project"] = false,
+                        },
+                    },
+                    ["next_cursor"] = null!,
+                }));
+    }
+
+    private static Dictionary<string, object?> TaskJson(
+        string id,
+        string content,
+        string projectId,
+        int priority,
+        string? dueDate)
+        => new()
+        {
+            ["id"] = id,
+            ["content"] = content,
+            ["project_id"] = projectId,
+            ["priority"] = priority,
+            ["checked"] = false,
+            ["is_deleted"] = false,
+            ["due"] = dueDate is null
+                ? null
+                : new Dictionary<string, object?>
+                {
+                    ["date"] = dueDate,
+                    ["timezone"] = null,
+                    ["is_recurring"] = false,
+                },
+        };
+}

@@ -1,0 +1,201 @@
+namespace TodoistBot.UnitTests.Tasks;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Configuration;
+using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Tasks.Add;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Application.Todoist.Tasks.Complete;
+using TodoistBot.Application.Todoist.Tasks.List;
+using TodoistBot.Domain.Abstractions;
+using TodoistBot.Domain.Entities;
+using TodoistBot.Domain.Enums;
+using TodoistBot.Domain.Results;
+using TodoistBot.Domain.ValueObjects;
+using TodoistBot.UnitTests.TestDoubles;
+
+/// <summary>Общий контекст юнит-тестов срезов задач.</summary>
+internal sealed class TaskTestContext
+{
+    public const long TelegramUserIdValue = 42;
+    public const int MessageId = 777;
+
+    public TaskTestContext(bool activeBinding = true)
+    {
+        Binding = CreateBinding(activeBinding, TimeProvider.UtcNow);
+        User = new User
+        {
+            Id = 1,
+            TelegramUserId = TelegramUserIdValue,
+            FirstName = "Тест",
+            State = DialogState.None,
+        };
+
+        BindingRepository
+            .GetByTelegramUserIdAsync(Arg.Any<TelegramUserId>(), Arg.Any<CancellationToken>())
+            .Returns(Binding);
+
+        TokenProtector.UnprotectAccess("protected-access").Returns("access");
+        TokenProtector.UnprotectRefresh("protected-refresh").Returns("refresh");
+        TokenProtector.ProtectAccess(Arg.Any<string>()).Returns(call => "protected-" + call.Arg<string>());
+        TokenProtector.ProtectRefresh(Arg.Any<string>()).Returns(call => "protected-" + call.Arg<string>());
+
+        Sender.SendTextWithKeyboardAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new TelegramSentMessage(MessageId));
+        Sender.TryEditTextWithKeyboardAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<int>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<IReadOnlyList<TelegramButton>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+
+        TokenManager = new TodoistTokenManager(
+            BindingRepository,
+            OAuthClient,
+            TokenProtector,
+            Options.Create(TodoistOptions),
+            TimeProvider,
+            NullLogger<TodoistTokenManager>.Instance);
+
+        Access = new TodoistTaskAccess(
+            BindingRepository,
+            TokenManager,
+            Options.Create(TaskOptions),
+            NullLogger<TodoistTaskAccess>.Instance);
+        Renderer = new TaskListRenderer(Options.Create(TaskOptions));
+        Validator = new TaskContentValidator(Options.Create(TaskOptions));
+
+        AddHandler = new AddCommandHandler(
+            Validator,
+            Access,
+            ApiClient,
+            Sender,
+            NullLogger<AddCommandHandler>.Instance);
+        TasksHandler = new TasksCommandHandler(
+            Access,
+            ApiClient,
+            ViewStore,
+            Renderer,
+            Sender,
+            TimeProvider,
+            NullLogger<TasksCommandHandler>.Instance);
+        PageHandler = new TasksPageCallbackHandler(
+            ViewStore,
+            Access,
+            Renderer,
+            Sender,
+            Options.Create(TaskOptions),
+            NullLogger<TasksPageCallbackHandler>.Instance);
+        CompleteHandler = new CompleteTaskCallbackHandler(
+            ViewStore,
+            Access,
+            ApiClient,
+            Renderer,
+            Sender,
+            NullLogger<CompleteTaskCallbackHandler>.Instance);
+    }
+
+    public ITodoistBindingRepository BindingRepository { get; } = Substitute.For<ITodoistBindingRepository>();
+
+    public ITodoistOAuthClient OAuthClient { get; } = Substitute.For<ITodoistOAuthClient>();
+
+    public ITodoistTokenProtector TokenProtector { get; } = Substitute.For<ITodoistTokenProtector>();
+
+    public ITodoistApiClient ApiClient { get; } = Substitute.For<ITodoistApiClient>();
+
+    public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
+
+    public FakeTaskListViewStore ViewStore { get; } = new();
+
+    public TestTimeProvider TimeProvider { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+
+    public TodoistOptions TodoistOptions { get; } = new()
+    {
+        ClientId = "id",
+        ClientSecret = "secret",
+        RedirectUri = "http://localhost/callback",
+        RefreshSkewSeconds = 300,
+    };
+
+    public TaskManagementOptions TaskOptions { get; } = new();
+
+    public User User { get; }
+
+    public TodoistBinding Binding { get; }
+
+    public TodoistTokenManager TokenManager { get; }
+
+    public TodoistTaskAccess Access { get; }
+
+    public TaskListRenderer Renderer { get; }
+
+    public TaskContentValidator Validator { get; }
+
+    public AddCommandHandler AddHandler { get; }
+
+    public TasksCommandHandler TasksHandler { get; }
+
+    public TasksPageCallbackHandler PageHandler { get; }
+
+    public CompleteTaskCallbackHandler CompleteHandler { get; }
+
+    public CommandContext Context(string? text)
+        => new(TelegramUserId.From(TelegramUserIdValue), text, User);
+
+    public TelegramUserProfile Profile()
+        => new(TelegramUserId.From(TelegramUserIdValue), "tester", "Тест");
+
+    public TelegramCallback Callback(string data)
+        => new("callback-id", data, MessageId);
+
+    public static TodoistTask Task(
+        string id,
+        string content = "Задача",
+        string? projectId = null,
+        int priority = 1,
+        TodoistDue? due = null,
+        bool checkedValue = false)
+        => new(id, content, projectId, priority, due, checkedValue, IsDeleted: false);
+
+    public static TaskListItem Item(
+        string id,
+        string title = "Задача",
+        int prioritySortKey = 4,
+        DateTime? dueSortKey = null,
+        bool isCompleted = false)
+        => new(
+            id,
+            title,
+            "Входящие",
+            dueSortKey is null ? "Без срока" : "01.12.2026",
+            dueSortKey,
+            $"P{prioritySortKey}",
+            prioritySortKey,
+            isCompleted);
+
+    private static TodoistBinding CreateBinding(bool active, DateTimeOffset now)
+        => new()
+        {
+            Id = 1,
+            UserId = 1,
+            TodoistUserId = "todoist-account",
+            DisplayName = "Тестовый аккаунт",
+            AccessTokenProtected = "protected-access",
+            RefreshTokenProtected = "protected-refresh",
+            AccessTokenExpiresAtUtc = now.AddHours(2),
+            GrantedScopes = "data:read_write",
+            LinkedAtUtc = now.AddDays(-1),
+            LastValidatedAtUtc = now,
+            Status = active ? TodoistBindingStatus.Active : TodoistBindingStatus.Invalid,
+            Version = 1,
+        };
+}

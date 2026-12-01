@@ -35,4 +35,30 @@ public static class CommandParser
 
         return command.ToString().ToLower(CultureInfo.InvariantCulture);
     }
+
+    /// <summary>
+    /// Извлечь текст после команды (включая @botname), сохранив внутренние пробелы
+    /// и переводы строк. Ведущие и завершающие пробелы обрезаются.
+    /// </summary>
+    public static string ExtractArguments(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        ReadOnlySpan<char> span = text.TrimStart();
+        if (span.Length == 0 || span[0] != '/')
+        {
+            return string.Empty;
+        }
+
+        var length = span.IndexOfAny(" \t\r\n".AsSpan());
+        if (length < 0 || length >= span.Length - 1)
+        {
+            return string.Empty;
+        }
+
+        return span[(length + 1)..].Trim().ToString();
+    }
 }

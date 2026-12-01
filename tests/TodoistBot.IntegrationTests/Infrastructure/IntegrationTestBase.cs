@@ -12,6 +12,7 @@ using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Domain.Entities;
 using TodoistBot.Domain.Enums;
+using TodoistBot.Domain.ValueObjects;
 using TodoistBot.Infrastructure.Persistence;
 using WireMock.Server;
 
@@ -41,6 +42,11 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Testing");
+                builder.UseSetting("TelegramBot:PollingEnabled", "false");
+                builder.UseSetting("TelegramBot:Token", "0000000000:test-token");
+                builder.UseSetting("Database:Provider", "Postgres");
+                builder.UseSetting("Database:ConnectionString", Postgres.GetConnectionString());
+                builder.UseSetting("DataProtection:KeysPath", _keysPath);
                 builder.ConfigureAppConfiguration((_, configuration) =>
                 {
                     configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -57,6 +63,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
                         ["Todoist:ApiBaseUrl"] = WireMock.Url,
                         ["Todoist:RevokeUrl"] = $"{WireMock.Url}/api/v1/revoke",
                         ["DataProtection:KeysPath"] = _keysPath,
+                        ["Tasks:OverallTimeoutSeconds"] = "2",
                     });
                 });
                 builder.ConfigureTestServices(services =>
@@ -93,6 +100,54 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             .Options;
 
         return new AppDbContext(options);
+    }
+
+    protected RecordingTelegramMessageSender Sender
+        => (RecordingTelegramMessageSender)Factory.Services.GetRequiredService<ITelegramMessageSender>();
+
+    protected async Task RouteMessageAsync(long telegramUserId, string text)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var router = scope.ServiceProvider.GetRequiredService<IBotUpdateRouter>();
+        await router.RouteMessageAsync(
+            new TelegramUserProfile(TelegramUserId.From(telegramUserId), "tester", "Тест"),
+            text,
+            CancellationToken.None);
+    }
+
+    protected async Task RouteCallbackAsync(long telegramUserId, string callbackData, long? messageId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var router = scope.ServiceProvider.GetRequiredService<IBotUpdateRouter>();
+        await router.RouteCallbackAsync(
+            new TelegramUserProfile(TelegramUserId.From(telegramUserId), "tester", "Тест"),
+            new TelegramCallback("callback-id", callbackData, messageId),
+            CancellationToken.None);
+    }
+
+    protected static string? ReadLogs()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Directory.GetCurrentDirectory(), "logs"),
+            Path.Combine(AppContext.BaseDirectory, "logs"),
+        };
+
+        var files = candidates
+            .Where(Directory.Exists)
+            .SelectMany(directory => Directory.GetFiles(directory, "*.log"))
+            .ToArray();
+
+        return files.Length == 0
+            ? null
+            : string.Join(Environment.NewLine, files.Select(ReadFileWithSharedAccess));
+    }
+
+    private static string ReadFileWithSharedAccess(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     protected async Task<User> SeedUserAsync(long telegramUserId, string? firstName = "Тест")

@@ -25,6 +25,11 @@ public sealed class SensitiveDataDestructuringPolicy : IDestructuringPolicy
         "clientsecret",
         "oauthstate",
         "authorizationcode",
+        "content",
+        "taskcontent",
+        "tasktitle",
+        "projectname",
+        "duedate",
     };
 
     public bool TryDestructure(

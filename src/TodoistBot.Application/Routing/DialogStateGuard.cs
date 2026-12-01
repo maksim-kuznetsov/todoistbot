@@ -19,6 +19,8 @@ public sealed class DialogStateGuard
         BotCommands.Link,
         BotCommands.Status,
         BotCommands.Unlink,
+        BotCommands.Add,
+        BotCommands.Tasks,
     };
 
     private readonly ITodoistAuthorizationRequestRepository _requestRepository;

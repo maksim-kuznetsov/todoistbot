@@ -1,5 +1,6 @@
 namespace TodoistBot.Application.Abstractions;
 
+using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
 /// <summary>
@@ -20,6 +21,24 @@ public interface ITelegramMessageSender
         TelegramUserId telegramUserId,
         string text,
         IReadOnlyList<TelegramButton> buttons,
+        CancellationToken cancellationToken);
+
+    /// <summary>Отправить сообщение с сеткой inline-кнопок и вернуть идентификатор сообщения.</summary>
+    Task<TelegramSentMessage> SendTextWithKeyboardAsync(
+        TelegramUserId telegramUserId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>> buttonRows,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Попытаться отредактировать текст и клавиатуру сообщения. Ожидаемая ошибка транспорта
+    /// возвращается через <see cref="Result"/>, а не исключением.
+    /// </summary>
+    Task<Result> TryEditTextWithKeyboardAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        string text,
+        IReadOnlyList<IReadOnlyList<TelegramButton>> buttonRows,
         CancellationToken cancellationToken);
 
     Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken);

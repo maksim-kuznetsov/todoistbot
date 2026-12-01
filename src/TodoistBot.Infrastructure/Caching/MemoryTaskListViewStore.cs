@@ -1,0 +1,79 @@
+namespace TodoistBot.Infrastructure.Caching;
+
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
+using TodoistBot.Application.Configuration;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Domain.Results;
+using TodoistBot.Domain.ValueObjects;
+
+/// <summary>
+/// In-process снимок списка задач. Не является источником истины, не переживает перезапуск
+/// и не содержит токенов. Ключ всегда включает TelegramUserId и MessageId.
+/// </summary>
+public sealed class MemoryTaskListViewStore : ITaskListViewStore
+{
+    private readonly IMemoryCache _cache;
+    private readonly TaskManagementOptions _options;
+    private readonly TimeProvider _timeProvider;
+
+    public MemoryTaskListViewStore(
+        IMemoryCache cache,
+        IOptions<TaskManagementOptions> options,
+        TimeProvider timeProvider)
+    {
+        _cache = cache;
+        _options = options.Value;
+        _timeProvider = timeProvider;
+    }
+
+    public Task<Result<TaskListView>> GetAsync(
+        TelegramUserId telegramUserId,
+        long messageId,
+        CancellationToken cancellationToken)
+    {
+        var key = BuildKey(telegramUserId, messageId);
+        if (!_cache.TryGetValue(key, out TaskListView? view) || view is null)
+        {
+            return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
+        }
+
+        var isExpired = view.CreatedAtUtc.AddMinutes(_options.ViewLifetimeMinutes) <= _timeProvider.GetUtcNow();
+        if (isExpired || view.OwnerTelegramUserId != telegramUserId.Value)
+        {
+            _cache.Remove(key);
+            return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
+        }
+
+        return Task.FromResult(Result.Success(view));
+    }
+
+    public Task<Result> SaveAsync(TaskListView view, CancellationToken cancellationToken)
+    {
+        var key = BuildKey(view.OwnerTelegramUserId, view.MessageId);
+        _cache.Set(
+            key,
+            view,
+            new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(_options.ViewLifetimeMinutes),
+            });
+
+        return Task.FromResult(Result.Success());
+    }
+
+    public Task RemoveAsync(
+        TelegramUserId telegramUserId,
+        long messageId,
+        CancellationToken cancellationToken)
+    {
+        _cache.Remove(BuildKey(telegramUserId, messageId));
+        return Task.CompletedTask;
+    }
+
+    private static string BuildKey(TelegramUserId telegramUserId, long messageId)
+        => BuildKey(telegramUserId.Value, messageId);
+
+    private static string BuildKey(long telegramUserId, long messageId)
+        => $"tasks:view:{telegramUserId}:{messageId}";
+}

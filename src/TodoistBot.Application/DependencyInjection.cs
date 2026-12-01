@@ -9,6 +9,10 @@ using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Link;
 using TodoistBot.Application.Todoist.Status;
+using TodoistBot.Application.Todoist.Tasks.Add;
+using TodoistBot.Application.Todoist.Tasks.Common;
+using TodoistBot.Application.Todoist.Tasks.Complete;
+using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Application.Users;
 
@@ -29,6 +33,11 @@ public static class DependencyInjection
         services.AddScoped<CompleteAuthorizationService>();
         services.AddScoped<TodoistTokenManager>();
         services.AddScoped<UnlinkCallbackHandler>();
+        services.AddScoped<TaskContentValidator>();
+        services.AddScoped<TaskListRenderer>();
+        services.AddScoped<TodoistTaskAccess>();
+        services.AddScoped<TasksPageCallbackHandler>();
+        services.AddScoped<CompleteTaskCallbackHandler>();
 
         // Порядок важен: специфичные обработчики до ловушки UnknownMessageHandler.
         services.AddScoped<ICommandHandler, StartCommandHandler>();
@@ -36,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler, LinkCommandHandler>();
         services.AddScoped<ICommandHandler, StatusCommandHandler>();
         services.AddScoped<ICommandHandler, UnlinkCommandHandler>();
+        services.AddScoped<ICommandHandler, AddCommandHandler>();
+        services.AddScoped<ICommandHandler, TasksCommandHandler>();
         services.AddScoped<ICommandHandler, UnknownMessageHandler>();
 
         return services;

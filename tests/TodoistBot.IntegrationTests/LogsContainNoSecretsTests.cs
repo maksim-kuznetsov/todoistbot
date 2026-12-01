@@ -47,22 +47,4 @@ public sealed class LogsContainNoSecretsTests : IntegrationTestBase
         logText.Should().NotContain("secret-code");
         logText.Should().NotContain("test-secret");
     }
-
-    private static string? ReadLogs()
-    {
-        var candidates = new[]
-        {
-            Path.Combine(Directory.GetCurrentDirectory(), "logs"),
-            Path.Combine(AppContext.BaseDirectory, "logs"),
-        };
-
-        var files = candidates
-            .Where(Directory.Exists)
-            .SelectMany(directory => Directory.GetFiles(directory, "*.log"))
-            .ToArray();
-
-        return files.Length == 0
-            ? null
-            : string.Join(Environment.NewLine, files.Select(File.ReadAllText));
-    }
 }

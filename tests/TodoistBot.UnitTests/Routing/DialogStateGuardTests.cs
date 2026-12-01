@@ -139,6 +139,30 @@ public sealed class DialogStateGuardTests
     }
 
     [Fact]
+    public async Task AwaitingAuthorization_AddCancelsPendingAndContinues()
+    {
+        var context = CreateContext("/add Купить", DialogState.AwaitingTodoistAuthorization);
+
+        var result = await _guard.HandleAsync(context, CancellationToken.None);
+
+        result.Should().BeNull();
+        context.User.State.Should().Be(DialogState.None);
+        await _requestRepository.Received(1).DeleteForUserAsync(context.User.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AwaitingAuthorization_TasksCancelsPendingAndContinues()
+    {
+        var context = CreateContext("/tasks", DialogState.AwaitingTodoistAuthorization);
+
+        var result = await _guard.HandleAsync(context, CancellationToken.None);
+
+        result.Should().BeNull();
+        context.User.State.Should().Be(DialogState.None);
+        await _requestRepository.Received(1).DeleteForUserAsync(context.User.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task UnexpectedState_IsReset()
     {
         var context = CreateContext("текст", DialogState.AwaitingTaskText);

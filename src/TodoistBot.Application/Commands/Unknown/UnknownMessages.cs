@@ -3,7 +3,8 @@ namespace TodoistBot.Application.Commands.Unknown;
 /// <summary>Ответы на неподдерживаемый ввод.</summary>
 public static class UnknownMessages
 {
-    public const string AvailableCommands = "/start, /help, /link, /status, /unlink, /cancel";
+    public const string AvailableCommands =
+        "/start, /help, /add, /tasks, /link, /status, /unlink, /cancel";
 
     public const string UnknownText =
         "Извините, я не понял это сообщение.\n"

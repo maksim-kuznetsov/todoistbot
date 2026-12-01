@@ -33,6 +33,23 @@ builder.Services.Configure<TelegramBotOptions>(builder.Configuration.GetSection(
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
 builder.Services.Configure<AppDataProtectionOptions>(builder.Configuration.GetSection(AppDataProtectionOptions.SectionName));
 
+builder.Services.AddOptions<TaskManagementOptions>()
+    .Bind(builder.Configuration.GetSection(TaskManagementOptions.SectionName))
+    .Validate(options => options.PageSize is >= 1 and <= 50, "Tasks:PageSize должен быть от 1 до 50.")
+    .Validate(
+        options => options.ViewLifetimeMinutes is >= 1 and <= 1440,
+        "Tasks:ViewLifetimeMinutes должен быть от 1 до 1440.")
+    .Validate(
+        options => options.MaxContentLength is >= 1 and <= 4096,
+        "Tasks:MaxContentLength должен быть от 1 до 4096.")
+    .Validate(
+        options => options.MaxTitleLength is >= 10 and <= 500,
+        "Tasks:MaxTitleLength должен быть от 10 до 500.")
+    .Validate(
+        options => options.OverallTimeoutSeconds is >= 1 and <= 120,
+        "Tasks:OverallTimeoutSeconds должен быть от 1 до 120.")
+    .ValidateOnStart();
+
 builder.Services.AddOptions<TodoistOptions>()
     .Bind(builder.Configuration.GetSection(TodoistOptions.SectionName))
     .Validate(

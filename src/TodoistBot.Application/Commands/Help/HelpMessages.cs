@@ -7,6 +7,8 @@ public static class HelpMessages
         => "Доступные команды:\n"
          + "/start — начать работу\n"
          + "/help — показать эту справку\n"
+         + "/add <текст> — создать задачу в Inbox\n"
+         + "/tasks — показать активные задачи\n"
          + "/link — привязать аккаунт Todoist\n"
          + "/status — состояние привязки\n"
          + "/unlink — отвязать аккаунт Todoist\n"

@@ -9,4 +9,6 @@ public static class BotCommands
     public const string Status = "/status";
     public const string Unlink = "/unlink";
     public const string Cancel = "/cancel";
+    public const string Add = "/add";
+    public const string Tasks = "/tasks";
 }
