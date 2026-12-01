@@ -24,4 +24,11 @@ public sealed class User
 
     /// <summary>Текущий шаг диалога (FSM). По умолчанию — <see cref="DialogState.None"/>.</summary>
     public DialogState State { get; set; } = DialogState.None;
+
+    /// <summary>
+    /// Идентификатор выбранного проекта Todoist для создания новых задач. <c>null</c> — выбор не сделан,
+    /// задачи создаются во «Входящих». Хранится стабильный id, не название; не секрет; per-user.
+    /// См. data-model.md <c>User.SelectedProjectId</c>.
+    /// </summary>
+    public string? SelectedProjectId { get; set; }
 }

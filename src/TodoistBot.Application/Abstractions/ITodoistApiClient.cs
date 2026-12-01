@@ -18,10 +18,14 @@ public interface ITodoistApiClient
         string accessToken,
         CancellationToken cancellationToken);
 
-    /// <summary>Создать задачу в Inbox.</summary>
+    /// <summary>
+    /// Создать задачу. <paramref name="projectId"/> — id целевого проекта Todoist; <c>null</c>/пусто ⇒
+    /// не отправлять <c>project_id</c>, задача создаётся во «Входящих». Без автоматического повтора POST.
+    /// </summary>
     Task<Result<TodoistTask>> CreateTaskAsync(
         string accessToken,
         string content,
+        string? projectId,
         CancellationToken cancellationToken);
 
     /// <summary>Закрыть задачу.</summary>

@@ -11,6 +11,7 @@ using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Application.Todoist.Tasks.Complete;
 using TodoistBot.Application.Todoist.Tasks.List;
@@ -92,11 +93,17 @@ public sealed class UpdateRouterTests
             renderer,
             _messageSender,
             NullLogger<CompleteTaskCallbackHandler>.Instance);
+        var projectSelectionService = new ProjectSelectionService(taskAccess, _apiClient, _repository);
+        var projectSelectionHandler = new ProjectSelectionCallbackHandler(
+            projectSelectionService,
+            _messageSender,
+            NullLogger<ProjectSelectionCallbackHandler>.Instance);
         var callbackDispatcher = new CallbackDispatcher(
             _messageSender,
             unlinkHandler,
             tasksPageHandler,
             completeTaskHandler,
+            projectSelectionHandler,
             NullLogger<CallbackDispatcher>.Instance);
         var stateGuard = new DialogStateGuard(
             _requestRepository,

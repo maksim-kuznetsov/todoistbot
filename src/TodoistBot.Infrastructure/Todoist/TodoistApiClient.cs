@@ -1,4 +1,4 @@
-namespace TodoistBot.Infrastructure.Todoist;
+﻿namespace TodoistBot.Infrastructure.Todoist;
 
 using System.Net;
 using System.Net.Http.Headers;
@@ -11,6 +11,7 @@ using Polly.Timeout;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
@@ -192,6 +193,7 @@ public sealed class TodoistApiClient : ITodoistApiClient
     public async Task<Result<TodoistTask>> CreateTaskAsync(
         string accessToken,
         string content,
+        string? projectId,
         CancellationToken cancellationToken)
     {
         try
@@ -200,8 +202,13 @@ public sealed class TodoistApiClient : ITodoistApiClient
                 HttpMethod.Post,
                 $"{_options.ApiBaseUrl.TrimEnd('/')}/api/v1/tasks");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            var payload = new CreateTaskRequest
+            {
+                Content = content,
+                ProjectId = string.IsNullOrWhiteSpace(projectId) ? null : projectId,
+            };
             request.Content = new StringContent(
-                JsonSerializer.Serialize(new CreateTaskRequest { Content = content }, JsonOptions),
+                JsonSerializer.Serialize(payload, JsonOptions),
                 Encoding.UTF8,
                 "application/json");
 
@@ -224,7 +231,13 @@ public sealed class TodoistApiClient : ITodoistApiClient
 
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
-                return Result.Failure<TodoistTask>(TaskErrors.CreationRejected);
+                return Result.Failure<TodoistTask>(
+                    string.IsNullOrWhiteSpace(projectId) ? TaskErrors.CreationRejected : ProjectErrors.ProjectUnavailable);
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return Result.Failure<TodoistTask>(ProjectErrors.ProjectUnavailable);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -535,5 +548,10 @@ public sealed class TodoistApiClient : ITodoistApiClient
     {
         [JsonPropertyName("content")]
         public string Content { get; init; } = string.Empty;
+
+        // null => не отправлять project_id; задача создаётся во «Входящих».
+        [JsonPropertyName("project_id")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ProjectId { get; init; }
     }
 }

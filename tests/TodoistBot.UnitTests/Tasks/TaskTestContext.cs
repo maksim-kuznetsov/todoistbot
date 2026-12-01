@@ -1,4 +1,4 @@
-namespace TodoistBot.UnitTests.Tasks;
+﻿namespace TodoistBot.UnitTests.Tasks;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -7,6 +7,7 @@ using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Add;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Application.Todoist.Tasks.Complete;
@@ -74,10 +75,21 @@ internal sealed class TaskTestContext
         Renderer = new TaskListRenderer(Options.Create(TaskOptions));
         Validator = new TaskContentValidator(Options.Create(TaskOptions));
 
+        UserRepository
+            .GetByTelegramUserIdAsync(Arg.Any<TelegramUserId>(), Arg.Any<CancellationToken>())
+            .Returns(User);
+
+        ApiClient
+            .GetProjectsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success<IReadOnlyList<TodoistProject>>(new List<TodoistProject> { new("inbox", "Inbox", true) }));
+
+        ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository);
+
         AddHandler = new AddCommandHandler(
             Validator,
             Access,
             ApiClient,
+            ProjectSelection,
             Sender,
             NullLogger<AddCommandHandler>.Instance);
         TasksHandler = new TasksCommandHandler(
@@ -111,6 +123,10 @@ internal sealed class TaskTestContext
     public ITodoistTokenProtector TokenProtector { get; } = Substitute.For<ITodoistTokenProtector>();
 
     public ITodoistApiClient ApiClient { get; } = Substitute.For<ITodoistApiClient>();
+
+    public IUserRepository UserRepository { get; } = Substitute.For<IUserRepository>();
+
+    public ProjectSelectionService ProjectSelection { get; private set; } = null!;
 
     public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
 

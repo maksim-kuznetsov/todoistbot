@@ -32,5 +32,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasConversion<string>()
             .HasMaxLength(64)
             .IsRequired();
+
+        // Выбранный проект Todoist: nullable, без FK, не секрет. null = «Входящие». data-model.md User.SelectedProjectId.
+        builder.Property(user => user.SelectedProjectId);
     }
 }

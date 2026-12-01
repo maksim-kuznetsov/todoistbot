@@ -8,6 +8,7 @@ using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Link;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Status;
 using TodoistBot.Application.Todoist.Tasks.Add;
 using TodoistBot.Application.Todoist.Tasks.Common;
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<TodoistTaskAccess>();
         services.AddScoped<TasksPageCallbackHandler>();
         services.AddScoped<CompleteTaskCallbackHandler>();
+        services.AddScoped<ProjectSelectionService>();
+        services.AddScoped<ProjectSelectionCallbackHandler>();
 
         // Порядок важен: специфичные обработчики до ловушки UnknownMessageHandler.
         services.AddScoped<ICommandHandler, StartCommandHandler>();
@@ -46,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler, StatusCommandHandler>();
         services.AddScoped<ICommandHandler, UnlinkCommandHandler>();
         services.AddScoped<ICommandHandler, AddCommandHandler>();
+        services.AddScoped<ICommandHandler, ProjectCommandHandler>();
         services.AddScoped<ICommandHandler, TasksCommandHandler>();
         services.AddScoped<ICommandHandler, UnknownMessageHandler>();
 

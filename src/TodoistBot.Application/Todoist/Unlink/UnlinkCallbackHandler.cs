@@ -93,6 +93,8 @@ public sealed class UnlinkCallbackHandler
 
         var revoked = await TryRevokeAsync(binding, cancellationToken).ConfigureAwait(false);
 
+        // Фича 004: при успешной отвязке очищаем выбор проекта. research R9; FR-024 + V.
+        binding.User.SelectedProjectId = null;
         _bindingRepository.Remove(binding);
         await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

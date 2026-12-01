@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using TodoistBot.Application.Routing;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Application.Todoist.Unlink;
 using TodoistBot.Domain.ValueObjects;
@@ -77,11 +78,17 @@ public sealed class CallbackDispatcherTests
             context.TimeProvider,
             NullLogger<UnlinkCallbackHandler>.Instance);
 
+        var projectSelectionHandler = new ProjectSelectionCallbackHandler(
+            context.ProjectSelection,
+            context.Sender,
+            NullLogger<ProjectSelectionCallbackHandler>.Instance);
+
         return new CallbackDispatcher(
             context.Sender,
             unlinkHandler,
             context.PageHandler,
             context.CompleteHandler,
+            projectSelectionHandler,
             NullLogger<CallbackDispatcher>.Instance);
     }
 }

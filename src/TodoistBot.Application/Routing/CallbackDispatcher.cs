@@ -1,7 +1,8 @@
-namespace TodoistBot.Application.Routing;
+﻿namespace TodoistBot.Application.Routing;
 
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Complete;
 using TodoistBot.Application.Todoist.Tasks.List;
 using TodoistBot.Application.Todoist.Unlink;
@@ -11,12 +12,13 @@ using TodoistBot.Domain.Results;
 public sealed class CallbackDispatcher
 {
     private const string FallbackText =
-        "Кнопка не поддерживается. Доступные команды: /start, /help, /add, /tasks, /link, /status, /unlink, /cancel.";
+        "Кнопка не поддерживается. Доступные команды: /start, /help, /add, /project, /tasks, /link, /status, /unlink, /cancel.";
 
     private readonly ITelegramMessageSender _messageSender;
     private readonly UnlinkCallbackHandler _unlinkHandler;
     private readonly TasksPageCallbackHandler _tasksPageHandler;
     private readonly CompleteTaskCallbackHandler _completeTaskHandler;
+    private readonly ProjectSelectionCallbackHandler _projectSelectionHandler;
     private readonly ILogger<CallbackDispatcher> _logger;
 
     public CallbackDispatcher(
@@ -24,12 +26,14 @@ public sealed class CallbackDispatcher
         UnlinkCallbackHandler unlinkHandler,
         TasksPageCallbackHandler tasksPageHandler,
         CompleteTaskCallbackHandler completeTaskHandler,
+        ProjectSelectionCallbackHandler projectSelectionHandler,
         ILogger<CallbackDispatcher> logger)
     {
         _messageSender = messageSender;
         _unlinkHandler = unlinkHandler;
         _tasksPageHandler = tasksPageHandler;
         _completeTaskHandler = completeTaskHandler;
+        _projectSelectionHandler = projectSelectionHandler;
         _logger = logger;
     }
 
@@ -59,6 +63,13 @@ public sealed class CallbackDispatcher
         if (CompleteTaskCallbackHandler.CanHandle(callback.Data))
         {
             return await _completeTaskHandler
+                .HandleAsync(profile, callback, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (ProjectSelectionCallbackHandler.CanHandle(callback.Data))
+        {
+            return await _projectSelectionHandler
                 .HandleAsync(profile, callback, cancellationToken)
                 .ConfigureAwait(false);
         }

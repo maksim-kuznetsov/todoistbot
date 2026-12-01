@@ -4,15 +4,17 @@ using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
 using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
-/// <summary>Срез /add: создание задачи в Inbox Todoist.</summary>
+/// <summary>Срез /add: создание задачи в выбранном проекте Todoist (или во «Входящих»). MVP3 + фича 004.</summary>
 public sealed class AddCommandHandler : ICommandHandler
 {
     private readonly TaskContentValidator _validator;
     private readonly TodoistTaskAccess _access;
     private readonly ITodoistApiClient _apiClient;
+    private readonly ProjectSelectionService _projectSelection;
     private readonly ITelegramMessageSender _messageSender;
     private readonly ILogger<AddCommandHandler> _logger;
 
@@ -20,12 +22,14 @@ public sealed class AddCommandHandler : ICommandHandler
         TaskContentValidator validator,
         TodoistTaskAccess access,
         ITodoistApiClient apiClient,
+        ProjectSelectionService projectSelection,
         ITelegramMessageSender messageSender,
         ILogger<AddCommandHandler> logger)
     {
         _validator = validator;
         _access = access;
         _apiClient = apiClient;
+        _projectSelection = projectSelection;
         _messageSender = messageSender;
         _logger = logger;
     }
@@ -50,10 +54,31 @@ public sealed class AddCommandHandler : ICommandHandler
             return Result.Success();
         }
 
+        // Целевой проект: актуальный `User.SelectedProjectId`, перепроверка; `ProjectUnavailable`, no silent Inbox. FR-009/010/018.
+        var target = await _projectSelection
+            .ResolveTargetForCreateAsync(context.TelegramUserId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (target.IsFailure)
+        {
+            await _messageSender
+                .SendTextAsync(context.TelegramUserId, MapError(target.Error), cancellationToken)
+                .ConfigureAwait(false);
+            _logger.LogInformation(
+                "Создание задачи не начато TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                context.TelegramUserId,
+                target.Error.Code);
+            return Result.Success();
+        }
+
+        var projectId = target.Value.ProjectId; // null => «Входящие», не отправлять project_id
+        var projectName = target.Value.ProjectName;
+        var isInbox = target.Value.IsInbox;
+
         var execution = await _access
             .ExecuteAsync(
                 context.TelegramUserId,
-                (access, token) => _apiClient.CreateTaskAsync(access.AccessToken, validated.Value, token),
+                (access, token) => _apiClient.CreateTaskAsync(access.AccessToken, validated.Value, projectId, token),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -73,10 +98,11 @@ public sealed class AddCommandHandler : ICommandHandler
         var title = string.IsNullOrWhiteSpace(task.Content) ? validated.Value : task.Content;
         var url = BuildTaskUrl(task.Id);
 
+        // Подтверждение сообщает проект. FR-011.
         if (url is null)
         {
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, AddMessages.BuildCreated(title, null), cancellationToken)
+                .SendTextAsync(context.TelegramUserId, AddMessages.BuildCreated(title, null, projectName, isInbox), cancellationToken)
                 .ConfigureAwait(false);
         }
         else
@@ -84,7 +110,7 @@ public sealed class AddCommandHandler : ICommandHandler
             await _messageSender
                 .SendTextWithUrlButtonAsync(
                     context.TelegramUserId,
-                    AddMessages.BuildCreated(title, url),
+                    AddMessages.BuildCreated(title, url, projectName, isInbox),
                     AddMessages.ButtonText,
                     url,
                     cancellationToken)
@@ -92,8 +118,9 @@ public sealed class AddCommandHandler : ICommandHandler
         }
 
         _logger.LogInformation(
-            "Задача создана TelegramUserId={TelegramUserId}",
-            context.TelegramUserId);
+            "Задача создана TelegramUserId={TelegramUserId} IsInbox={IsInbox}",
+            context.TelegramUserId,
+            isInbox);
         return Result.Success();
     }
 
@@ -134,6 +161,21 @@ public sealed class AddCommandHandler : ICommandHandler
             || error.Code == TodoistErrors.RelinkRequired.Code)
         {
             return TodoistErrors.RelinkRequired.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
+        {
+            return ProjectErrors.ProjectUnavailable.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectListUnavailable.Code)
+        {
+            return ProjectErrors.ProjectListUnavailable.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectSaveFailed.Code)
+        {
+            return ProjectErrors.ProjectSaveFailed.Message;
         }
 
         return error.Message;
