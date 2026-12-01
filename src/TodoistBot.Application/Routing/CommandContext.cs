@@ -10,7 +10,8 @@ using TodoistBot.Domain.ValueObjects;
 public sealed record CommandContext(
     TelegramUserId TelegramUserId,
     string? Text,
-    User User)
+    User User,
+    long? MessageId = null)
 {
     /// <summary>Команда, разобранная из текста (например, <c>/start</c>), либо <c>null</c>.</summary>
     public string? Command => CommandParser.ExtractCommand(Text);

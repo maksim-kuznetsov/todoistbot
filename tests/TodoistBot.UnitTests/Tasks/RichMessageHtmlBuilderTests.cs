@@ -89,10 +89,10 @@ public sealed class RichMessageHtmlBuilderTests
         html.Should().NotContain("token").And.NotContain("http").And.NotContain("secret");
     }
 
-    // ===== Фича 009: второстепенный срок =====
+    // ===== Фича 010: компактный срок =====
 
     [Fact]
-    public void BuildHtml_RendersMutedDueAsItalic()
+    public void BuildHtml_RendersMutedDueAsSubscript()
     {
         var message = new TelegramRichMessage(
             [
@@ -107,7 +107,8 @@ public sealed class RichMessageHtmlBuilderTests
 
         var html = RichMessageHtmlBuilder.BuildHtml(message);
 
-        html.Should().Contain("<b>Купить молоко</b> · <i>Сегодня</i>");
+        html.Should().Contain("<b>Купить молоко</b> · <sub>Сегодня</sub>");
+        html.Should().NotContain("<i>");
     }
 
     [Fact]
@@ -119,6 +120,6 @@ public sealed class RichMessageHtmlBuilderTests
 
         var html = RichMessageHtmlBuilder.BuildHtml(message);
 
-        html.Should().Contain("<i>&lt;b&gt;a&amp;b&lt;/b&gt;</i>");
+        html.Should().Contain("<sub>&lt;b&gt;a&amp;b&lt;/b&gt;</sub>");
     }
 }

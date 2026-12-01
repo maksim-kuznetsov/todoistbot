@@ -49,13 +49,24 @@ public sealed class HelpCommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_TasksHelpMentionsNavigationRefreshAndMutedDue()
+    public async Task HandleAsync_TasksHelpMentionsNavigationRefreshAndCompactDue()
     {
         await _sut.HandleAsync(CreateContext("/help"), CancellationToken.None);
 
         await _messageSender.Received(1).SendTextAsync(
             Arg.Any<TelegramUserId>(),
-            Arg.Is<string>(text => text.Contains("Назад") && text.Contains("Показать ещё") && text.Contains("Обновить") && text.Contains("второстепен")),
+            Arg.Is<string>(text => text.Contains("Назад") && text.Contains("Показать ещё") && text.Contains("Обновить") && text.Contains("компактно")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task HandleAsync_AddHelpMentionsCommandCleanupAndListRefresh()
+    {
+        await _sut.HandleAsync(CreateContext("/help"), CancellationToken.None);
+
+        await _messageSender.Received(1).SendTextAsync(
+            Arg.Any<TelegramUserId>(),
+            Arg.Is<string>(text => text.Contains("/add") && text.Contains("удаляется") && text.Contains("обновляется")),
             Arg.Any<CancellationToken>());
     }
 

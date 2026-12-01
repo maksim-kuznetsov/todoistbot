@@ -35,7 +35,11 @@ public sealed class UpdateRouter : IBotUpdateRouter
         _logger = logger;
     }
 
-    public async Task<Result> RouteMessageAsync(TelegramUserProfile profile, string? text, CancellationToken cancellationToken)
+    public async Task<Result> RouteMessageAsync(
+        TelegramUserProfile profile,
+        string? text,
+        long? messageId,
+        CancellationToken cancellationToken)
     {
         // Логируем только команду (или её отсутствие) и идентификатор — без содержимого сообщения.
         _logger.LogInformation(
@@ -49,7 +53,7 @@ public sealed class UpdateRouter : IBotUpdateRouter
             .GetOrCreateOrUpdateAsync(profile, cancellationToken)
             .ConfigureAwait(false);
 
-        var context = new CommandContext(profile.TelegramUserId, text, user);
+        var context = new CommandContext(profile.TelegramUserId, text, user, messageId);
         var guardResult = await _stateGuard
             .HandleAsync(context, cancellationToken)
             .ConfigureAwait(false);

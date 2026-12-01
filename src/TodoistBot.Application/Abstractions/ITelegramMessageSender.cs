@@ -63,5 +63,14 @@ public interface ITelegramMessageSender
         TelegramRichFallback fallback,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Попытаться удалить сообщение (best-effort). Ожидаемая ошибка транспорта возвращается
+    /// через <see cref="Result"/>, а не исключением; вызывающий обычно игнорирует результат.
+    /// </summary>
+    Task<Result> TryDeleteMessageAsync(
+        TelegramUserId telegramUserId,
+        int messageId,
+        CancellationToken cancellationToken);
+
     Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken);
 }

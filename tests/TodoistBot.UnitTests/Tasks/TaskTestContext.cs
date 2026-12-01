@@ -71,6 +71,11 @@ internal sealed class TaskTestContext
                 Arg.Any<TelegramRichFallback>(),
                 Arg.Any<CancellationToken>())
             .Returns(Result.Success());
+        Sender.TryDeleteMessageAsync(
+                Arg.Any<TelegramUserId>(),
+                Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
 
         TokenManager = new TodoistTokenManager(
             BindingRepository,
@@ -100,12 +105,22 @@ internal sealed class TaskTestContext
 
         Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection);
 
+        AddRefresher = new AddTaskListRefresher(
+            ViewStore,
+            Access,
+            Loader,
+            Renderer,
+            Sender,
+            TimeProvider,
+            Options.Create(TaskOptions),
+            NullLogger<AddTaskListRefresher>.Instance);
         AddHandler = new AddCommandHandler(
             Validator,
             Access,
             ApiClient,
             ProjectSelection,
             Sender,
+            AddRefresher,
             NullLogger<AddCommandHandler>.Instance);
         TasksHandler = new TasksCommandHandler(
             Access,
@@ -154,6 +169,8 @@ internal sealed class TaskTestContext
 
     public TaskListLoader Loader { get; private set; } = null!;
 
+    public AddTaskListRefresher AddRefresher { get; private set; } = null!;
+
     public ITelegramMessageSender Sender { get; } = Substitute.For<ITelegramMessageSender>();
 
     public FakeTaskListViewStore ViewStore { get; } = new();
@@ -192,8 +209,8 @@ internal sealed class TaskTestContext
 
     public CompleteTaskCallbackHandler CompleteHandler { get; }
 
-    public CommandContext Context(string? text)
-        => new(TelegramUserId.From(TelegramUserIdValue), text, User);
+    public CommandContext Context(string? text, long? messageId = null)
+        => new(TelegramUserId.From(TelegramUserIdValue), text, User, messageId);
 
     public TelegramUserProfile Profile()
         => new(TelegramUserId.From(TelegramUserIdValue), "tester", "Тест");

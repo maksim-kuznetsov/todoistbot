@@ -34,6 +34,14 @@ public interface ITaskListViewStore
         long messageId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Последний по времени снимок списка пользователя (для обновления/удаления открытого списка
+    /// после <c>/add</c>). Возвращает только снимок владельца и только не истёкший; иначе — отказ.
+    /// </summary>
+    Task<Result<TaskListView>> GetLatestAsync(
+        TelegramUserId telegramUserId,
+        CancellationToken cancellationToken);
+
     Task<Result> SaveAsync(
         TaskListView view,
         CancellationToken cancellationToken);

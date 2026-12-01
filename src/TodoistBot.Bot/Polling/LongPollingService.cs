@@ -86,7 +86,9 @@ public sealed class LongPollingService : BackgroundService
 
         using var scope = _scopeFactory.CreateScope();
         var router = scope.ServiceProvider.GetRequiredService<IBotUpdateRouter>();
-        await router.RouteMessageAsync(profile, message.Text, cancellationToken).ConfigureAwait(false);
+        await router
+            .RouteMessageAsync(profile, message.Text, message.MessageId, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task HandleCallbackAsync(CallbackQuery callbackQuery, CancellationToken cancellationToken)

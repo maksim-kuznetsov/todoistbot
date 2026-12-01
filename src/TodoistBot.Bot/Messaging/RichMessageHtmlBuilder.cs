@@ -27,7 +27,9 @@ public static class RichMessageHtmlBuilder
                         html.Append("<b>").Append(EscapeText(bold.Text)).Append("</b>");
                         break;
                     case TelegramRichMuted muted:
-                        html.Append("<i>").Append(EscapeText(muted.Text)).Append("</i>");
+                        // Компактный второстепенный срок (фича 010): <sub> даёт меньший кегль
+                        // (rich message не поддерживает цвет/размер шрифта как атрибут).
+                        html.Append("<sub>").Append(EscapeText(muted.Text)).Append("</sub>");
                         break;
                     case TelegramRichAction action:
                         AppendButton(html, action.Label, action.CallbackData, action.Style);

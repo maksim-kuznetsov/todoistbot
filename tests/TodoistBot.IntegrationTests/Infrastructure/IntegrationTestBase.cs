@@ -105,13 +105,14 @@ public abstract class IntegrationTestBase : IAsyncLifetime
     protected RecordingTelegramMessageSender Sender
         => (RecordingTelegramMessageSender)Factory.Services.GetRequiredService<ITelegramMessageSender>();
 
-    protected async Task RouteMessageAsync(long telegramUserId, string text)
+    protected async Task RouteMessageAsync(long telegramUserId, string text, long? messageId = null)
     {
         using var scope = Factory.Services.CreateScope();
         var router = scope.ServiceProvider.GetRequiredService<IBotUpdateRouter>();
         await router.RouteMessageAsync(
             new TelegramUserProfile(TelegramUserId.From(telegramUserId), "tester", "Тест"),
             text,
+            messageId,
             CancellationToken.None);
     }
 

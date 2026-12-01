@@ -83,6 +83,39 @@ public sealed class TaskIsolationTests : IntegrationTestBase
         Sender.Answers.Should().Contain(answer => answer.Text.Contains("устарел"));
     }
 
+    [IntegrationFact]
+    public async Task Add_DoesNotTouchAnotherUsersOpenList()
+    {
+        var userA = await SeedUserAsync(9507);
+        var userB = await SeedUserAsync(9508);
+        await SeedBindingAsync(userA, accessToken: "token-a4", refreshToken: "refresh-a4");
+        await SeedBindingAsync(userB, accessToken: "token-b4", refreshToken: "refresh-b4");
+        ConfigureTasks("token-a4", "task-a", "Задача A");
+        ConfigureTasks("token-b4", "task-b", "Задача B");
+        ConfigureProjects();
+
+        await RouteMessageAsync(9507, "/tasks");
+        var messageA = Sender.RichMessages.Last(item => item.UserId.Value == 9507);
+
+        WireMock
+            .Given(Request.Create().WithPath("/api/v1/tasks").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new Dictionary<string, object>
+                {
+                    ["id"] = "task-new",
+                    ["content"] = "Новая",
+                    ["project_id"] = "inbox",
+                    ["priority"] = 1,
+                    ["checked"] = false,
+                }));
+
+        await RouteMessageAsync(9508, "/add Новая", messageId: 777);
+
+        // Список пользователя A не редактировался чужим /add.
+        Sender.RichEdits.Should().NotContain(edit => edit.MessageId == messageA.MessageId);
+    }
+
     private void ConfigureTasks(string accessToken, string taskId, string content)
     {
         WireMock

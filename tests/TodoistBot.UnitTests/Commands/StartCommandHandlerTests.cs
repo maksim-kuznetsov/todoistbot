@@ -126,7 +126,7 @@ public sealed class StartCommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_ActiveBinding_MentionsNavigationRefreshAndMutedDue()
+    public async Task HandleAsync_ActiveBinding_MentionsNavigationRefreshAndCompactDue()
     {
         _bindingRepository
             .GetByTelegramUserIdAsync(Arg.Any<TelegramUserId>(), Arg.Any<CancellationToken>())
@@ -142,7 +142,28 @@ public sealed class StartCommandHandlerTests
 
         await _messageSender.Received(1).SendTextAsync(
             TelegramUserId.From(42),
-            Arg.Is<string>(text => text.Contains("Назад") && text.Contains("Показать ещё") && text.Contains("Обновить") && text.Contains("второстепен")),
+            Arg.Is<string>(text => text.Contains("Назад") && text.Contains("Показать ещё") && text.Contains("Обновить") && text.Contains("компактно")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task HandleAsync_ActiveBinding_MentionsAddCommandCleanup()
+    {
+        _bindingRepository
+            .GetByTelegramUserIdAsync(Arg.Any<TelegramUserId>(), Arg.Any<CancellationToken>())
+            .Returns(new TodoistBinding
+            {
+                Id = 1,
+                UserId = 1,
+                DisplayName = "Мой аккаунт",
+                Status = TodoistBindingStatus.Active,
+            });
+
+        await _sut.HandleAsync(CreateContext("/start"), CancellationToken.None);
+
+        await _messageSender.Received(1).SendTextAsync(
+            TelegramUserId.From(42),
+            Arg.Is<string>(text => text.Contains("/add") && text.Contains("удаляется") && text.Contains("обновляется")),
             Arg.Any<CancellationToken>());
     }
 
