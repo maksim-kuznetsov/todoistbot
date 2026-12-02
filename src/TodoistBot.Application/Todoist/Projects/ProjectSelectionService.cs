@@ -1,5 +1,6 @@
 ﻿namespace TodoistBot.Application.Todoist.Projects;
 
+using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Tasks.Common;
@@ -17,15 +18,18 @@ public sealed class ProjectSelectionService
     private readonly TodoistTaskAccess _access;
     private readonly ITodoistApiClient _apiClient;
     private readonly IUserRepository _userRepository;
+    private readonly ILogger<ProjectSelectionService> _logger;
 
     public ProjectSelectionService(
         TodoistTaskAccess access,
         ITodoistApiClient apiClient,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        ILogger<ProjectSelectionService> logger)
     {
         _access = access;
         _apiClient = apiClient;
         _userRepository = userRepository;
+        _logger = logger;
     }
 
     /// <summary>Актуальный список своих проектов Todoist. <c>Result</c>, без частичного списка.</summary>
@@ -199,14 +203,22 @@ public sealed class ProjectSelectionService
             return Result.Failure<ProjectSelection>(TodoistErrors.NotLinked);
         }
 
+        var previous = user.SelectedProjectId;
         user.SelectedProjectId = null;
         try
         {
             await _userRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception)
+        catch (Exception exception)
         {
+            // Откатываем значение: иначе изменённая сущность останется в ChangeTracker и
+            // следующий SaveChanges молча сохранит незапланированный сброс выбора.
+            user.SelectedProjectId = previous;
+            _logger.LogError(
+                exception,
+                "Не удалось сохранить сброс выбора проекта TelegramUserId={TelegramUserId}",
+                telegramUserId);
             return Result.Failure<ProjectSelection>(ProjectErrors.ProjectSaveFailed);
         }
 
@@ -237,14 +249,20 @@ public sealed class ProjectSelectionService
             return Result.Success();
         }
 
+        var previous = user.SelectedProjectId;
         user.SelectedProjectId = null;
         try
         {
             await _userRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception)
+        catch (Exception exception)
         {
+            user.SelectedProjectId = previous;
+            _logger.LogError(
+                exception,
+                "Не удалось очистить выбранный проект TelegramUserId={TelegramUserId}",
+                telegramUserId);
             return Result.Failure(ProjectErrors.ProjectSaveFailed);
         }
 
@@ -273,14 +291,20 @@ public sealed class ProjectSelectionService
             return Result.Failure<ProjectSelection>(TodoistErrors.NotLinked);
         }
 
+        var previous = user.SelectedProjectId;
         user.SelectedProjectId = projectId;
         try
         {
             await _userRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception)
+        catch (Exception exception)
         {
+            user.SelectedProjectId = previous;
+            _logger.LogError(
+                exception,
+                "Не удалось сохранить выбранный проект TelegramUserId={TelegramUserId}",
+                telegramUserId);
             return Result.Failure<ProjectSelection>(ProjectErrors.ProjectSaveFailed);
         }
 

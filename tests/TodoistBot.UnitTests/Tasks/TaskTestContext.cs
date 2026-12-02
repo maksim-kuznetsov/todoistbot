@@ -110,7 +110,7 @@ internal sealed class TaskTestContext
             .ReopenTaskAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success());
 
-        ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository);
+        ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository, NullLogger<ProjectSelectionService>.Instance);
 
         Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection);
 
