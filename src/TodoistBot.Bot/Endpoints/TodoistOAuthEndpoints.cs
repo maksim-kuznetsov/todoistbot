@@ -46,16 +46,31 @@ public static class TodoistOAuthEndpoints
                 return Page(DeniedPage, StatusCodes.Status200OK);
             }
 
-            return result.Error.Code switch
+            var logger = loggerFactory.CreateLogger(typeof(TodoistOAuthEndpoints));
+            switch (result.Error.Code)
             {
-                "todoist.state_invalid" => Page(InvalidLinkPage, StatusCodes.Status400BadRequest),
-                "todoist.exchange_failed" => Page(ExchangeFailedPage, StatusCodes.Status502BadGateway),
-                "todoist.relink_required" => Page(ExchangeFailedPage, StatusCodes.Status502BadGateway),
-                "todoist.already_linked" => Page(AlreadyLinkedPage, StatusCodes.Status200OK),
-                "todoist.unavailable" or "todoist.rate_limited" =>
-                    Page(UnavailablePage, StatusCodes.Status503ServiceUnavailable),
-                _ => Page(StorageFailedPage, StatusCodes.Status500InternalServerError),
-            };
+                case TodoistErrors.StateInvalidCode:
+                    return Page(InvalidLinkPage, StatusCodes.Status400BadRequest);
+                case TodoistErrors.ExchangeFailedCode:
+                case TodoistErrors.RelinkRequiredCode:
+                case TodoistErrors.UnauthorizedCode:
+                    return Page(ExchangeFailedPage, StatusCodes.Status502BadGateway);
+                case TodoistErrors.AlreadyLinkedCode:
+                    return Page(AlreadyLinkedPage, StatusCodes.Status200OK);
+                case TodoistErrors.UnavailableCode:
+                case TodoistErrors.RateLimitedCode:
+                    return Page(UnavailablePage, StatusCodes.Status503ServiceUnavailable);
+                default:
+                    logger.LogWarning(
+                        "Неизвестный код ошибки OAuth callback Todoist: {ErrorCode}",
+                        result.Error.Code);
+                    return Page(StorageFailedPage, StatusCodes.Status500InternalServerError);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Клиент отключился/таймаут: не логируем как сбой и не пишем в закрытый ответ.
+            return Results.Empty;
         }
         catch (Exception exception)
         {

@@ -16,18 +16,11 @@ public static class AddMessages
     public const string AddCancelled =
         "Добавление отменено. Список не изменён.";
 
-    /// <summary>Отмена режима добавления другой командой (фича 011).</summary>
-    public const string AddCancelledByCommand =
-        "Добавление отменено: получена другая команда.";
-
     /// <summary>Пустой текст задачи в режиме добавления из списка (фича 011).</summary>
     public const string EmptyText =
         "Текст задачи пуст. Отправьте текст задачи или /cancel.";
 
     /// <summary>Подтверждение создания. MVP3 + FR-011: назвать проект; ссылка/отсутствие ссылки как MVP3.</summary>
-    public static string BuildCreated(string title, string? url)
-        => BuildCreated(title, url, ProjectMessages.InboxName, isInbox: true);
-
     public static string BuildCreated(string title, string? url, string projectName, bool isInbox)
     {
         var where = isInbox

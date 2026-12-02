@@ -30,8 +30,13 @@ public static class StatusMessages
          + "Не удалось проверить актуальность доступа: Todoist временно недоступен.\n"
          + "Показано последнее известное состояние.";
 
-    private static string DescribeAccess(string scopes)
+    private static string DescribeAccess(string? scopes)
     {
+        if (string.IsNullOrWhiteSpace(scopes))
+        {
+            return "ограниченный доступ";
+        }
+
         if (scopes.Contains("data:read_write", StringComparison.OrdinalIgnoreCase)
             || scopes.Contains("task:add", StringComparison.OrdinalIgnoreCase))
         {

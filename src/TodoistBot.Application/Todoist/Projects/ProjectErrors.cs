@@ -1,5 +1,7 @@
 namespace TodoistBot.Application.Todoist.Projects;
 
+using TodoistBot.Application.Todoist.Authorization;
+using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
 /// <summary>
@@ -27,4 +29,48 @@ public static class ProjectErrors
     public static readonly Error ProjectCallbackInvalid = new(
         "projects.callback_invalid",
         "Кнопка устарела. Откройте /project заново.");
+
+    /// <summary>
+    /// Единое понятное пользователю сообщение для ожидаемой ошибки сценария выбора проекта.
+    /// Используется обработчиками /project и callback-выбора, чтобы тексты не расходились.
+    /// </summary>
+    public static string ToUserMessage(Error error)
+    {
+        if (error.Code == TodoistErrors.NotLinked.Code)
+        {
+            return ProjectMessages.NotLinked;
+        }
+
+        if (error.Code == TodoistErrors.RelinkRequired.Code || error.Code == TodoistErrors.UnauthorizedCode)
+        {
+            return ProjectMessages.RelinkRequired;
+        }
+
+        if (error.Code == TodoistErrors.RateLimited.Code)
+        {
+            return TodoistErrors.RateLimited.Message;
+        }
+
+        if (error.Code == TaskErrors.InsufficientScope.Code)
+        {
+            return TaskErrors.InsufficientScope.Message;
+        }
+
+        if (error.Code == ProjectUnavailable.Code)
+        {
+            return ProjectUnavailable.Message;
+        }
+
+        if (error.Code == ProjectSaveFailed.Code)
+        {
+            return ProjectSaveFailed.Message;
+        }
+
+        if (error.Code == ProjectCallbackInvalid.Code)
+        {
+            return ProjectCallbackInvalid.Message;
+        }
+
+        return ProjectListUnavailable.Message;
+    }
 }

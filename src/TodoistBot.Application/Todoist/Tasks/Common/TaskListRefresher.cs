@@ -141,7 +141,15 @@ public sealed class TaskListRefresher
 
             if (editedNotice.IsFailure)
             {
-                return Result.Failure(editedNotice.Error);
+                // Устаревшее сообщение нельзя отредактировать: удаляем и показываем уведомление
+                // новым сообщением, иначе в чате останется устаревший список с активными кнопками.
+                await _messageSender
+                    .TryDeleteMessageAsync(telegramUserId, (int)messageId, cancellationToken)
+                    .ConfigureAwait(false);
+
+                await _messageSender
+                    .SendRichMessageAsync(telegramUserId, notice.Message, notice.Fallback, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             await _viewStore
@@ -177,7 +185,19 @@ public sealed class TaskListRefresher
 
         if (edited.IsSuccess)
         {
-            await _viewStore.SaveAsync(newView, cancellationToken).ConfigureAwait(false);
+            var saved = await _viewStore.SaveAsync(newView, cancellationToken).ConfigureAwait(false);
+            if (saved.IsFailure)
+            {
+                // Снимок не сохранился — сообщение и стор расходятся: инвалидируем, чтобы следующее
+                // действие перестроило список, а навигация не «залипла» на устаревшем снимке.
+                _logger.LogWarning(
+                    "Не удалось сохранить снимок списка TelegramUserId={TelegramUserId} MessageId={MessageId} ErrorCode={ErrorCode}",
+                    telegramUserId,
+                    messageId,
+                    saved.Error.Code);
+                await _viewStore.RemoveAsync(telegramUserId, messageId, cancellationToken).ConfigureAwait(false);
+            }
+
             return Result.Success();
         }
 

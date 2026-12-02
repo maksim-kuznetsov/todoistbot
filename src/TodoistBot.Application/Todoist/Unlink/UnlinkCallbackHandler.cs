@@ -12,8 +12,6 @@ using TodoistBot.Domain.Results;
 /// <summary>Обработка inline-кнопок подтверждения отвязки.</summary>
 public sealed class UnlinkCallbackHandler
 {
-    private const string Prefix = "td:unlink:";
-
     private readonly ITodoistBindingRepository _bindingRepository;
     private readonly ITodoistOAuthClient _oAuthClient;
     private readonly ITodoistTokenProtector _tokenProtector;
@@ -38,24 +36,19 @@ public sealed class UnlinkCallbackHandler
     }
 
     public static bool CanHandle(string callbackData)
-        => callbackData.StartsWith(Prefix, StringComparison.Ordinal);
+        => UnlinkCallbackData.IsUnlink(callbackData);
 
     public async Task<Result> HandleAsync(
         TelegramUserProfile profile,
         TelegramCallback callback,
         CancellationToken cancellationToken)
     {
-        var parts = callback.Data.Split(':', 4);
-        if (parts.Length != 4
-            || (parts[2] != "ok" && parts[2] != "no")
-            || string.IsNullOrWhiteSpace(parts[3]))
+        if (!UnlinkCallbackData.TryParse(callback.Data, out var isConfirm, out var token))
         {
             await AnswerAsync(callback, UnlinkMessages.StaleButton, cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }
 
-        var isConfirm = parts[2] == "ok";
-        var token = parts[3];
         var now = _timeProvider.GetUtcNow();
 
         var binding = await _bindingRepository
@@ -81,7 +74,7 @@ public sealed class UnlinkCallbackHandler
         if (!isConfirm)
         {
             await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await AnswerAsync(callback, "Отвязка отменена.", cancellationToken).ConfigureAwait(false);
+            await AnswerAsync(callback, UnlinkMessages.CancelledToast, cancellationToken).ConfigureAwait(false);
             await _messageSender
                 .SendTextAsync(profile.TelegramUserId, UnlinkMessages.Cancelled, cancellationToken)
                 .ConfigureAwait(false);
@@ -98,7 +91,11 @@ public sealed class UnlinkCallbackHandler
         _bindingRepository.Remove(binding);
         await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await AnswerAsync(callback, "Готово.", cancellationToken).ConfigureAwait(false);
+        await AnswerAsync(
+                callback,
+                revoked ? UnlinkMessages.Done : TodoistErrors.RevokeFailed.Message,
+                cancellationToken)
+            .ConfigureAwait(false);
         await _messageSender
             .SendTextAsync(
                 profile.TelegramUserId,

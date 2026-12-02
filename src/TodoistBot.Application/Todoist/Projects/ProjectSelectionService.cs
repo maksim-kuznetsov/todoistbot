@@ -114,15 +114,19 @@ public sealed class ProjectSelectionService
             .GetByTelegramUserIdAsync(telegramUserId, cancellationToken)
             .ConfigureAwait(false);
 
-        var selectedId = Normalize(user?.SelectedProjectId);
+        if (user is null)
+        {
+            return Result.Failure<ProjectTarget>(TodoistErrors.NotLinked);
+        }
+
+        var selectedId = Normalize(user.SelectedProjectId);
 
         // Без выбора / «Входящие»: Inbox, не требуем GET /projects; FR-010. project_id не отправляется.
         if (selectedId is null)
         {
             return Result.Success(new ProjectTarget(
                 ProjectId: null,
-                ProjectName: ProjectMessages.InboxName,
-                IsInbox: true));
+                ProjectName: ProjectMessages.InboxName));
         }
 
         // Выбранный проект: перепроверка актуальности/принадлежности; `ProjectUnavailable`, no silent Inbox; FR-018.
@@ -140,8 +144,7 @@ public sealed class ProjectSelectionService
         {
             return Result.Success(new ProjectTarget(
                 ProjectId: null,
-                ProjectName: ProjectMessages.InboxName,
-                IsInbox: true));
+                ProjectName: ProjectMessages.InboxName));
         }
 
         var match = projects.FirstOrDefault(p => string.Equals(p.Id, selectedId, StringComparison.Ordinal));
@@ -152,8 +155,7 @@ public sealed class ProjectSelectionService
 
         return Result.Success(new ProjectTarget(
             ProjectId: match.Id,
-            ProjectName: match.Name,
-            IsInbox: match.IsInbox));
+            ProjectName: match.Name));
     }
 
     /// <summary>Выбрать проект; сохраняет id только если он есть в актуальном своём списке. FR-005/008/021.</summary>

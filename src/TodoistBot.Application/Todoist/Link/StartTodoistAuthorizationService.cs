@@ -73,14 +73,34 @@ public sealed class StartTodoistAuthorizationService
         await _userRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var authorizationUrl = BuildAuthorizationUrl(state);
-        await _messageSender
-            .SendTextWithUrlButtonAsync(
-                context.TelegramUserId,
-                LinkMessages.BuildPrompt(_options.PendingLinkLifetimeMinutes),
-                LinkMessages.ButtonText,
-                authorizationUrl,
-                cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _messageSender
+                .SendTextWithUrlButtonAsync(
+                    context.TelegramUserId,
+                    LinkMessages.BuildPrompt(_options.PendingLinkLifetimeMinutes),
+                    LinkMessages.ButtonText,
+                    authorizationUrl,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            // Ссылка не дошла: откатываем ожидание и удаляем одноразовый запрос, иначе пользователь
+            // «застрянет» в AwaitingTodoistAuthorization без возможности завершить привязку.
+            _logger.LogWarning(
+                exception,
+                "Не удалось отправить ссылку привязки Todoist TelegramUserId={TelegramUserId}",
+                context.TelegramUserId);
+
+            context.User.State = DialogState.None;
+            await _userRepository.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            await _requestRepository
+                .DeleteForUserAsync(context.User.Id, CancellationToken.None)
+                .ConfigureAwait(false);
+
+            return Result.Failure(TodoistErrors.StartFailed);
+        }
 
         _logger.LogInformation(
             "Начата привязка Todoist TelegramUserId={TelegramUserId} ExpiresAtUtc={ExpiresAtUtc}",
@@ -99,8 +119,20 @@ public sealed class StartTodoistAuthorizationService
         Append(query, "response_type", "code");
         Append(query, "redirect_uri", _options.RedirectUri);
 
-        var separator = _options.AuthorizationUrl.Contains('?', StringComparison.Ordinal) ? '&' : '?';
-        return $"{_options.AuthorizationUrl}{separator}{query}";
+        // Отбрасываем фрагмент: параметры после '#' ушли бы в браузер как якорь и не доехали
+        // до Todoist. Учитываем также URL, уже заканчивающийся на '?' (иначе получился бы '?&').
+        var baseUrl = _options.AuthorizationUrl;
+        var hashIndex = baseUrl.IndexOf('#', StringComparison.Ordinal);
+        if (hashIndex >= 0)
+        {
+            baseUrl = baseUrl[..hashIndex];
+        }
+
+        var separator = baseUrl.Length == 0 || baseUrl.EndsWith("?", StringComparison.Ordinal)
+            ? string.Empty
+            : baseUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+
+        return $"{baseUrl}{separator}{query}";
     }
 
     private static void Append(StringBuilder query, string name, string value)

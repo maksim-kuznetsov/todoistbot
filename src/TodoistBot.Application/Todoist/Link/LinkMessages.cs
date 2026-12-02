@@ -13,7 +13,4 @@ public static class LinkMessages
     public static string BuildAlreadyLinked(string displayName)
         => $"Аккаунт Todoist уже привязан: {displayName}.\n"
          + "Чтобы привязать другой аккаунт, сначала отвяжите текущий: /unlink.";
-
-    public const string StartFailed =
-        "Не удалось начать привязку. Попробуйте ещё раз через /link.";
 }

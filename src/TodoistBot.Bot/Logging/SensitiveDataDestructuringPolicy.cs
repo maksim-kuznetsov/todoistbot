@@ -1,5 +1,6 @@
 namespace TodoistBot.Bot.Logging;
 
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Serilog.Core;
@@ -31,15 +32,21 @@ public sealed class SensitiveDataDestructuringPolicy : IDestructuringPolicy
         "duedate",
     ];
 
+    private static readonly ConcurrentDictionary<Type, (PropertyInfo[] Properties, bool HasSensitive)> TypeCache = new();
+
     public bool TryDestructure(
         object value,
         ILogEventPropertyValueFactory propertyValueFactory,
         [NotNullWhen(true)] out LogEventPropertyValue? result)
     {
         var type = value.GetType();
-        var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        var (properties, hasSensitive) = TypeCache.GetOrAdd(type, static t =>
+        {
+            var props = t.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            return (props, props.Any(IsSensitive));
+        });
 
-        if (properties.Length == 0 || !properties.Any(IsSensitive))
+        if (properties.Length == 0 || !hasSensitive)
         {
             result = null;
             return false;

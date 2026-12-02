@@ -13,6 +13,12 @@ public static class UnlinkMessages
     public const string Cancelled =
         "Отвязка отменена. Привязка не изменена.";
 
+    /// <summary>Короткий тост при отмене отвязки.</summary>
+    public const string CancelledToast = "Отвязка отменена.";
+
+    /// <summary>Короткий тост при успешной отвязке.</summary>
+    public const string Done = "Готово.";
+
     public const string Success =
         "Аккаунт Todoist отвязан. Доступ бота отозван.\n"
         + "/link — привязать снова.";

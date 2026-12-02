@@ -168,6 +168,12 @@ public sealed class TodoistOAuthClient : ITodoistOAuthClient
             _logger.LogWarning(exception, "Сетевая ошибка OAuth-запроса Todoist");
             return Result.Failure<TodoistTokenSet>(TodoistErrors.Unavailable);
         }
+        catch (JsonException exception)
+        {
+            _logger.LogWarning(exception, "Невалидный JSON в OAuth-ответе Todoist (refresh={IsRefresh})", isRefresh);
+            return Result.Failure<TodoistTokenSet>(
+                isRefresh ? TodoistErrors.RelinkRequired : TodoistErrors.ExchangeFailed);
+        }
     }
 
     private static Error MapFailure(int statusCode, bool isRefresh)

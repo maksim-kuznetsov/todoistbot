@@ -70,16 +70,21 @@ public sealed class CompleteAuthorizationService
             return Result.Failure(TodoistErrors.StateInvalid);
         }
 
-        if (pending.ExpiresAtUtc <= now)
-        {
-            await _requestRepository.DeleteExpiredAsync(now, cancellationToken).ConfigureAwait(false);
-            return Result.Failure(TodoistErrors.StateInvalid);
-        }
-
         var telegramUserId = TelegramUserId.From(pending.User.TelegramUserId);
         await using var handle = await _userLock
             .AcquireAsync(telegramUserId, cancellationToken)
             .ConfigureAwait(false);
+
+        if (pending.ExpiresAtUtc <= now)
+        {
+            // Срок state истёк: чистим просроченные запросы, сбрасываем ожидание и уведомляем —
+            // иначе бот продолжал бы напоминать о завершении авторизации, а callback не сработал бы.
+            await _requestRepository.DeleteExpiredAsync(now, cancellationToken).ConfigureAwait(false);
+            await ResetStateAsync(pending, cancellationToken).ConfigureAwait(false);
+            await NotifyAsync(telegramUserId, TodoistErrors.StateInvalid.Message, cancellationToken)
+                .ConfigureAwait(false);
+            return Result.Failure(TodoistErrors.StateInvalid);
+        }
 
         var consumed = await _requestRepository
             .TryConsumeAsync(stateHash, now, cancellationToken)
@@ -90,6 +95,36 @@ public sealed class CompleteAuthorizationService
             return Result.Failure(TodoistErrors.StateInvalid);
         }
 
+        try
+        {
+            return await ProcessConsumedAsync(pending, telegramUserId, error, code, now, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            // State уже потреблён, поэтому исключение не должно оставлять пользователя в
+            // AwaitingTodoistAuthorization без уведомления. Снимаем состояние не отменяемым токеном.
+            _logger.LogError(
+                exception,
+                "Ошибка завершения привязки Todoist TelegramUserId={TelegramUserId}",
+                telegramUserId);
+
+            await ResetStateAsync(pending, CancellationToken.None).ConfigureAwait(false);
+            await NotifyAsync(telegramUserId, TodoistErrors.ExchangeFailed.Message, CancellationToken.None)
+                .ConfigureAwait(false);
+
+            return Result.Failure(TodoistErrors.ExchangeFailed);
+        }
+    }
+
+    private async Task<Result> ProcessConsumedAsync(
+        TodoistAuthorizationRequest pending,
+        TelegramUserId telegramUserId,
+        string? error,
+        string? code,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         if (!string.IsNullOrWhiteSpace(error))
         {
             await ResetStateAsync(pending, cancellationToken).ConfigureAwait(false);

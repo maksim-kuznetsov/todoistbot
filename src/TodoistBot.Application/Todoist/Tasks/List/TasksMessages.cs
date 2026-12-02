@@ -1,5 +1,7 @@
 namespace TodoistBot.Application.Todoist.Tasks.List;
 
+using TodoistBot.Application.Todoist.Projects;
+
 /// <summary>Тексты сценария /tasks.</summary>
 public static class TasksMessages
 {
@@ -12,7 +14,10 @@ public static class TasksMessages
     /// </summary>
     public static string EmptyInProject(string projectName, bool isInbox)
     {
-        var name = string.IsNullOrWhiteSpace(projectName) ? "Входящие" : projectName.Trim();
+        // Имя проекта приходит из Todoist: убираем переводы строк и ограничиваем длину,
+        // как в остальных сообщениях сценария (ProjectMessages.Escape/TruncateName).
+        var raw = string.IsNullOrWhiteSpace(projectName) ? ProjectMessages.InboxName : projectName;
+        var name = ProjectMessages.Escape(ProjectMessages.TruncateName(raw));
         return isInbox
             ? $"Активных задач нет в «{name}».\nСоздайте первую: /add Купить молоко или выберите другой проект: /project."
             : $"Активных задач нет в проекте «{name}».\nСоздайте задачу: /add Купить молоко или выберите другой проект: /project.";

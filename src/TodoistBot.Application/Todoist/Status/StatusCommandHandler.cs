@@ -61,6 +61,11 @@ public sealed class StatusCommandHandler : ICommandHandler
 
         if (accessToken.IsFailure)
         {
+            _logger.LogWarning(
+                "Не удалось получить доступ Todoist для /status TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                context.TelegramUserId,
+                accessToken.Error.Code);
+
             var message = accessToken.Error.Code == TodoistErrors.RelinkRequired.Code
                 ? StatusMessages.Invalid
                 : accessToken.Error.Message;
@@ -81,9 +86,23 @@ public sealed class StatusCommandHandler : ICommandHandler
 
             if (refreshed.IsFailure)
             {
-                var message = refreshed.Error.Code == TodoistErrors.RelinkRequired.Code
-                    ? StatusMessages.Invalid
-                    : refreshed.Error.Message;
+                _logger.LogWarning(
+                    "Не удалось продлить доступ для /status TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                    context.TelegramUserId,
+                    refreshed.Error.Code);
+
+                if (refreshed.Error.Code == TodoistErrors.RelinkRequired.Code)
+                {
+                    await SendAsync(context, StatusMessages.Invalid, cancellationToken).ConfigureAwait(false);
+                    return Result.Success();
+                }
+
+                // Временный сбой (недоступность/лимит): показываем последнее известное состояние,
+                // без подталкивания к повторной привязке (spec сценарий 4 / SC-005).
+                var message = refreshed.Error.Code == TodoistErrors.StatusUnavailable.Code
+                    || refreshed.Error.Code == TodoistErrors.RateLimited.Code
+                        ? StatusMessages.BuildUnavailable(binding)
+                        : refreshed.Error.Message;
 
                 await SendAsync(context, message, cancellationToken).ConfigureAwait(false);
                 return Result.Success();
@@ -94,8 +113,24 @@ public sealed class StatusCommandHandler : ICommandHandler
                 .ConfigureAwait(false);
         }
 
+        // Даже свежевыданный токен не принят — доступ продлить нельзя, привязка недействительна.
+        if (account.IsFailure && account.Error.Code == TodoistErrors.UnauthorizedCode)
+        {
+            await _tokenManager.InvalidateAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+            _logger.LogWarning(
+                "Повторный 401 после refresh: привязка инвалидирована TelegramUserId={TelegramUserId}",
+                context.TelegramUserId);
+            await SendAsync(context, StatusMessages.Invalid, cancellationToken).ConfigureAwait(false);
+            return Result.Success();
+        }
+
         if (account.IsFailure)
         {
+            _logger.LogWarning(
+                "Проверка профиля Todoist для /status не удалась TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                context.TelegramUserId,
+                account.Error.Code);
+
             if (account.Error.Code == TodoistErrors.StatusUnavailable.Code
                 || account.Error.Code == TodoistErrors.RateLimited.Code)
             {

@@ -41,7 +41,7 @@ public static class TaskProjectFilter
 
             if (project.IsInbox && inboxId is null)
             {
-                inboxId = project.Id;
+                inboxId = project.Id.Trim();
             }
         }
 

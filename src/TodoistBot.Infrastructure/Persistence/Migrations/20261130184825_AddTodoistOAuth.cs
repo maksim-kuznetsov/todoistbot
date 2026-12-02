@@ -100,6 +100,12 @@ namespace TodoistBot.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "TodoistBindings");
+
+            // Откат изменения данных из Up: без этого при развёртывании предыдущей версии
+            // строка 'AwaitingTodoistAuthorization' не разберётся в прежний enum DialogState.
+            migrationBuilder.Sql(
+                "UPDATE \"Users\" SET \"State\" = 'AwaitingTodoistToken' "
+                + "WHERE \"State\" = 'AwaitingTodoistAuthorization';");
         }
     }
 }

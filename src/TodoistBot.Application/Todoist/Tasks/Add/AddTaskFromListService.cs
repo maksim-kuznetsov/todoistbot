@@ -3,7 +3,6 @@ namespace TodoistBot.Application.Todoist.Tasks.Add;
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
-using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
@@ -67,7 +66,7 @@ public sealed class AddTaskFromListService : IAddTaskFromListHandler
         if (target.IsFailure)
         {
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, MapError(target.Error), cancellationToken)
+                .SendTextAsync(context.TelegramUserId, TaskErrors.ToCreateUserMessage(target.Error), cancellationToken)
                 .ConfigureAwait(false);
             return;
         }
@@ -81,8 +80,16 @@ public sealed class AddTaskFromListService : IAddTaskFromListHandler
 
         if (execution.IsFailure)
         {
+            // Исход неопределён: задача могла создаться. Пытаемся показать реальное состояние
+            // списка, чтобы пользователь не создал дубль, повторив ввод.
+            if (execution.Error.Code == TaskErrors.CreationUncertain.Code
+                || execution.Error.Code == TaskErrors.OperationTimeoutCode)
+            {
+                await RefreshTargetListAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
+            }
+
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, MapError(execution.Error), cancellationToken)
+                .SendTextAsync(context.TelegramUserId, TaskErrors.ToCreateUserMessage(execution.Error), cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Создание задачи из списка не удалось TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
@@ -94,9 +101,20 @@ public sealed class AddTaskFromListService : IAddTaskFromListHandler
         // Удалить сообщение с текстом задачи (best-effort; ошибка не показывается).
         if (context.MessageId is { } textMessageId)
         {
-            await _messageSender
-                .TryDeleteMessageAsync(context.TelegramUserId, (int)textMessageId, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await _messageSender
+                    .TryDeleteMessageAsync(context.TelegramUserId, (int)textMessageId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Удаление — best-effort: сбой транспорта не должен срывать создание задачи.
+                _logger.LogDebug(
+                    exception,
+                    "Не удалось удалить сообщение с текстом задачи TelegramUserId={TelegramUserId}",
+                    context.TelegramUserId);
+            }
         }
 
         var refreshed = await RefreshTargetListAsync(context.TelegramUserId, cancellationToken).ConfigureAwait(false);
@@ -138,18 +156,21 @@ public sealed class AddTaskFromListService : IAddTaskFromListHandler
             .GetAsync(telegramUserId, targetMessageId, cancellationToken)
             .ConfigureAwait(false);
 
-        if (view.IsSuccess)
+        var refreshed = view.IsSuccess
+            ? await _refresher.RefreshAsync(telegramUserId, view.Value, cancellationToken).ConfigureAwait(false)
+            : await _refresher.RebuildAsync(telegramUserId, targetMessageId, cancellationToken).ConfigureAwait(false);
+
+        if (refreshed.IsFailure)
         {
-            var refreshed = await _refresher
-                .RefreshAsync(telegramUserId, view.Value, cancellationToken)
+            // Обновить не удалось: возвращаем цель, иначе список останется устаревшим, а следующее
+            // добавление уйдёт к другому/последнему списку.
+            await _addTargetStore
+                .SetAsync(telegramUserId, targetMessageId, cancellationToken)
                 .ConfigureAwait(false);
-            return refreshed.IsSuccess;
+            return false;
         }
 
-        var rebuilt = await _refresher
-            .RebuildAsync(telegramUserId, targetMessageId, cancellationToken)
-            .ConfigureAwait(false);
-        return rebuilt.IsSuccess;
+        return true;
     }
 
     private async Task SendConfirmationAsync(
@@ -185,63 +206,6 @@ public sealed class AddTaskFromListService : IAddTaskFromListHandler
 
     private static string MapValidationError(Error error)
         => error.Code == TaskErrors.EmptyContent.Code ? AddMessages.EmptyText : error.Message;
-
-    private static string MapError(Error error)
-    {
-        if (error.Code == TaskErrors.ContentTooLongCode)
-        {
-            return error.Message;
-        }
-
-        if (error.Code == TaskErrors.CreationRejected.Code)
-        {
-            return TaskErrors.CreationRejected.Message;
-        }
-
-        if (error.Code == TaskErrors.CreationUncertain.Code
-            || error.Code == TaskErrors.OperationTimeoutCode)
-        {
-            return TaskErrors.CreationUncertain.Message;
-        }
-
-        if (error.Code == TaskErrors.InsufficientScope.Code)
-        {
-            return TaskErrors.InsufficientScope.Message;
-        }
-
-        if (error.Code == TodoistErrors.RateLimited.Code)
-        {
-            return TodoistErrors.RateLimited.Message;
-        }
-
-        if (error.Code == TodoistErrors.NotLinked.Code)
-        {
-            return TodoistErrors.NotLinked.Message;
-        }
-
-        if (error.Code == TodoistErrors.UnauthorizedCode
-            || error.Code == TodoistErrors.RelinkRequired.Code)
-        {
-            return TodoistErrors.RelinkRequired.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
-        {
-            return ProjectErrors.ProjectUnavailable.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectListUnavailable.Code)
-        {
-            return ProjectErrors.ProjectListUnavailable.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectSaveFailed.Code)
-        {
-            return ProjectErrors.ProjectSaveFailed.Message;
-        }
-
-        return error.Message;
-    }
 
     private static string? BuildTaskUrl(string? taskId)
         => string.IsNullOrWhiteSpace(taskId)

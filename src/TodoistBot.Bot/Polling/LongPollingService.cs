@@ -16,6 +16,9 @@ using TodoistBot.Domain.ValueObjects;
 /// </summary>
 public sealed class LongPollingService : BackgroundService
 {
+    /// <summary>Ограничение времени обработки одного обновления, чтобы зависший запрос не блокировал очередь.</summary>
+    private static readonly TimeSpan UpdateHandlingTimeout = TimeSpan.FromSeconds(60);
+
     private readonly ITelegramBotClient _botClient;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LongPollingService> _logger;
@@ -32,12 +35,28 @@ public sealed class LongPollingService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var botUser = await _botClient.GetMe(stoppingToken).ConfigureAwait(false);
+        User botUser;
+        try
+        {
+            botUser = await _botClient.GetMe(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            // Транзиентный сбой на старте не должен останавливать весь хост (/health, OAuth-эндпоинты).
+            _logger.LogError(exception, "Не удалось получить профиль бота при запуске Long Polling");
+            return;
+        }
+
         _logger.LogInformation("Запуск приёма обновлений (Long Polling) для бота @{BotUsername}", botUser.Username);
 
         var receiverOptions = new ReceiverOptions
         {
-            AllowedUpdates = null, // все типы обновлений
+            // Только реально обрабатываемые типы: остальное отбрасывалось бы в default-ветке.
+            AllowedUpdates = [UpdateType.Message, UpdateType.CallbackQuery],
         };
 
         await _botClient
@@ -47,16 +66,19 @@ public sealed class LongPollingService : BackgroundService
 
     private async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(UpdateHandlingTimeout);
+
         try
         {
             switch (update.Type)
             {
                 case UpdateType.Message when update.Message is { } message:
-                    await HandleMessageAsync(message, cancellationToken).ConfigureAwait(false);
+                    await HandleMessageAsync(message, timeout.Token).ConfigureAwait(false);
                     break;
 
                 case UpdateType.CallbackQuery when update.CallbackQuery is { } callbackQuery:
-                    await HandleCallbackAsync(callbackQuery, cancellationToken).ConfigureAwait(false);
+                    await HandleCallbackAsync(callbackQuery, timeout.Token).ConfigureAwait(false);
                     break;
 
                 default:
@@ -67,6 +89,10 @@ public sealed class LongPollingService : BackgroundService
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Штатная остановка приложения.
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Обработка обновления {UpdateType} превысила таймаут", update.Type);
         }
         catch (Exception exception)
         {

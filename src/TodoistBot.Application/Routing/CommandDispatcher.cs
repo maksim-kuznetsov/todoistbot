@@ -1,5 +1,6 @@
 namespace TodoistBot.Application.Routing;
 
+using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Domain.Results;
 
 /// <summary>
@@ -27,6 +28,6 @@ public sealed class CommandDispatcher
 
         return Result.Failure(new Error(
             "command.unhandled",
-            "Команда не распознана. Доступные команды: /start, /help."));
+            $"Команда не распознана. Доступные команды: {UnknownMessages.AvailableCommands}."));
     }
 }

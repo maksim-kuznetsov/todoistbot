@@ -9,9 +9,11 @@ public sealed class PostgresDesignTimeDbContextFactory : IDesignTimeDbContextFac
 {
     public AppDbContext CreateDbContext(string[] args)
     {
+        var connectionString = Environment.GetEnvironmentVariable("Database__ConnectionString")
+            ?? "Host=localhost;Port=5432;Database=todobot_design;Username=postgres;Password=postgres";
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(
-                "Host=localhost;Port=5432;Database=todobot_design;Username=postgres;Password=postgres",
+                connectionString,
                 npgsql => npgsql.MigrationsAssembly("TodoistBot.Migrations.Postgres"))
             .Options;
 

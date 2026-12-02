@@ -1,5 +1,6 @@
 namespace TodoistBot.Application.Todoist.Tasks.Common;
 
+using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Domain.Results;
@@ -26,15 +27,18 @@ public sealed class TaskListLoader
     private readonly ITodoistApiClient _apiClient;
     private readonly TaskListRenderer _renderer;
     private readonly ProjectSelectionService _projectSelectionService;
+    private readonly ILogger<TaskListLoader> _logger;
 
     public TaskListLoader(
         ITodoistApiClient apiClient,
         TaskListRenderer renderer,
-        ProjectSelectionService projectSelectionService)
+        ProjectSelectionService projectSelectionService,
+        ILogger<TaskListLoader> logger)
     {
         _apiClient = apiClient;
         _renderer = renderer;
         _projectSelectionService = projectSelectionService;
+        _logger = logger;
     }
 
     public async Task<Result<TaskListSnapshot>> LoadAsync(
@@ -72,8 +76,12 @@ public sealed class TaskListLoader
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            _logger.LogWarning(
+                exception,
+                "Не удалось прочитать выбранный проект TelegramUserId={TelegramUserId}",
+                telegramUserId);
             return Result.Failure<TaskListSnapshot>(TaskErrors.ListUnavailable);
         }
 

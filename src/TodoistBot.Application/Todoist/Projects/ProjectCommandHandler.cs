@@ -3,8 +3,6 @@ namespace TodoistBot.Application.Todoist.Projects;
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
-using TodoistBot.Application.Todoist.Authorization;
-using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
@@ -55,16 +53,13 @@ public sealed class ProjectCommandHandler : ICommandHandler
 
     private async Task SendErrorAsync(TelegramUserId userId, Error error, CancellationToken cancellationToken)
     {
-        var message = error.Code == TodoistErrors.NotLinked.Code
-            ? ProjectMessages.NotLinked
-            : error.Code == TodoistErrors.RelinkRequired.Code || error.Code == TodoistErrors.UnauthorizedCode
-                ? ProjectMessages.RelinkRequired
-                : error.Code == TodoistErrors.RateLimited.Code
-                    ? TodoistErrors.RateLimited.Message
-                    : error.Code == TaskErrors.InsufficientScope.Code
-                        ? TaskErrors.InsufficientScope.Message
-                        : ProjectErrors.ProjectListUnavailable.Message;
+        _logger.LogWarning(
+            "Не удалось загрузить проекты TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+            userId,
+            error.Code);
 
-        await _messageSender.SendTextAsync(userId, message, cancellationToken).ConfigureAwait(false);
+        await _messageSender
+            .SendTextAsync(userId, ProjectErrors.ToUserMessage(error), cancellationToken)
+            .ConfigureAwait(false);
     }
 }

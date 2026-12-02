@@ -112,7 +112,7 @@ internal sealed class TaskTestContext
 
         ProjectSelection = new ProjectSelectionService(Access, ApiClient, UserRepository, NullLogger<ProjectSelectionService>.Instance);
 
-        Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection);
+        Loader = new TaskListLoader(ApiClient, Renderer, ProjectSelection, NullLogger<TaskListLoader>.Instance);
 
         Refresher = new TaskListRefresher(
             ViewStore,

@@ -86,7 +86,11 @@ public sealed class UpdateRouterTests
             _apiClient,
             _repository,
             NullLogger<ProjectSelectionService>.Instance);
-        var taskListLoader = new TaskListLoader(_apiClient, renderer, projectSelectionService);
+        var taskListLoader = new TaskListLoader(
+            _apiClient,
+            renderer,
+            projectSelectionService,
+            NullLogger<TaskListLoader>.Instance);
         var taskListRefresher = new TaskListRefresher(
             _viewStore,
             taskAccess,

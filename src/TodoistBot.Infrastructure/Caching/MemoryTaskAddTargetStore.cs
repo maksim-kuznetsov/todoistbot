@@ -1,23 +1,43 @@
 namespace TodoistBot.Infrastructure.Caching;
 
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
+using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.ValueObjects;
 
 /// <summary>
 /// In-process хранилище целевого сообщения списка для добавления задачи из списка.
 /// Не переживает перезапуск (как и сам снимок); ключ — <c>TelegramUserId</c>.
+/// Записи имеют TTL (<see cref="TaskManagementOptions.ViewLifetimeMinutes"/>), как и снимок списка,
+/// чтобы «брошенный» режим добавления не жил до перезапуска процесса.
 /// </summary>
 public sealed class MemoryTaskAddTargetStore : ITaskAddTargetStore
 {
-    private readonly ConcurrentDictionary<long, long> _targets = new();
+    private const string KeyPrefix = "tasks:addtarget:";
+
+    private readonly IMemoryCache _cache;
+    private readonly TaskManagementOptions _options;
+
+    public MemoryTaskAddTargetStore(IMemoryCache cache, IOptions<TaskManagementOptions> options)
+    {
+        _cache = cache;
+        _options = options.Value;
+    }
 
     public Task SetAsync(
         TelegramUserId telegramUserId,
         long messageId,
         CancellationToken cancellationToken)
     {
-        _targets[telegramUserId.Value] = messageId;
+        _cache.Set(
+            BuildKey(telegramUserId),
+            messageId,
+            new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(_options.ViewLifetimeMinutes),
+            });
+
         return Task.CompletedTask;
     }
 
@@ -25,8 +45,10 @@ public sealed class MemoryTaskAddTargetStore : ITaskAddTargetStore
         TelegramUserId telegramUserId,
         CancellationToken cancellationToken)
     {
-        if (_targets.TryRemove(telegramUserId.Value, out var messageId))
+        var key = BuildKey(telegramUserId);
+        if (_cache.TryGetValue(key, out long messageId))
         {
+            _cache.Remove(key);
             return Task.FromResult<long?>(messageId);
         }
 
@@ -37,7 +59,10 @@ public sealed class MemoryTaskAddTargetStore : ITaskAddTargetStore
         TelegramUserId telegramUserId,
         CancellationToken cancellationToken)
     {
-        _targets.TryRemove(telegramUserId.Value, out _);
+        _cache.Remove(BuildKey(telegramUserId));
         return Task.CompletedTask;
     }
+
+    private static string BuildKey(TelegramUserId telegramUserId)
+        => $"{KeyPrefix}{telegramUserId.Value}";
 }

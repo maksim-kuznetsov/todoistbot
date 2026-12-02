@@ -24,7 +24,7 @@ public static class CommandParser
             return null;
         }
 
-        var length = span.IndexOfAny(" \t\r\n".AsSpan());
+        var length = IndexOfWhitespace(span);
         var command = length < 0 ? span : span[..length];
 
         var atIndex = command.IndexOf('@');
@@ -53,12 +53,30 @@ public static class CommandParser
             return string.Empty;
         }
 
-        var length = span.IndexOfAny(" \t\r\n".AsSpan());
+        var length = IndexOfWhitespace(span);
         if (length < 0 || length >= span.Length - 1)
         {
             return string.Empty;
         }
 
         return span[(length + 1)..].Trim().ToString();
+    }
+
+    /// <summary>
+    /// Первый индекс символа с <see cref="char.IsWhiteSpace(char)"/>, иначе -1. Используется вместо
+    /// жёсткого набора " \t\r\n", чтобы разделитель совпадал с тем, что обрезает <c>Trim()</c>
+    /// (в т.ч. NBSP U+00A0 и другие Unicode-пробелы).
+    /// </summary>
+    private static int IndexOfWhitespace(ReadOnlySpan<char> value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsWhiteSpace(value[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 }

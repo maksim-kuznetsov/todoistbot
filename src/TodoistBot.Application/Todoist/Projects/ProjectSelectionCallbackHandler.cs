@@ -2,13 +2,14 @@ namespace TodoistBot.Application.Todoist.Projects;
 
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
-using TodoistBot.Application.Todoist.Authorization;
-using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
 
 /// <summary>Обработка inline-callback выбора проекта `td:project:*`. contracts/project-selection.md. Principle II/III/IV/V/VI.</summary>
 public sealed class ProjectSelectionCallbackHandler
 {
+    /// <summary>Лимит текста ответа callback в Telegram.</summary>
+    private const int CallbackAnswerMaxLength = 200;
+
     private readonly ProjectSelectionService _selectionService;
     private readonly ITelegramMessageSender _messageSender;
     private readonly ILogger<ProjectSelectionCallbackHandler> _logger;
@@ -61,7 +62,7 @@ public sealed class ProjectSelectionCallbackHandler
             var reset = await _selectionService.ResetProjectAsync(userId, cancellationToken).ConfigureAwait(false);
             if (reset.IsFailure)
             {
-                await AnswerAsync(callback, MapError(reset.Error), cancellationToken).ConfigureAwait(false);
+                await AnswerAsync(callback, ProjectErrors.ToUserMessage(reset.Error), cancellationToken).ConfigureAwait(false);
                 return Result.Success();
             }
 
@@ -84,7 +85,7 @@ public sealed class ProjectSelectionCallbackHandler
             var selected = await _selectionService.SelectProjectAsync(userId, projectId, cancellationToken).ConfigureAwait(false);
             if (selected.IsFailure)
             {
-                await AnswerAsync(callback, MapError(selected.Error), cancellationToken).ConfigureAwait(false);
+                await AnswerAsync(callback, ProjectErrors.ToUserMessage(selected.Error), cancellationToken).ConfigureAwait(false);
                 return Result.Success();
             }
 
@@ -93,7 +94,12 @@ public sealed class ProjectSelectionCallbackHandler
                 ? ProjectMessages.ResetConfirmation
                 : ProjectMessages.SelectedConfirmation(name);
 
-            await AnswerAsync(callback, confirmation, cancellationToken).ConfigureAwait(false);
+            // Лимит текста ответа callback в Telegram — 200 символов; полный текст уходит сообщением.
+            var answerText = confirmation.Length > CallbackAnswerMaxLength
+                ? string.Concat(confirmation.AsSpan(0, CallbackAnswerMaxLength - 1), "…")
+                : confirmation;
+
+            await AnswerAsync(callback, answerText, cancellationToken).ConfigureAwait(false);
             await _messageSender.SendTextAsync(userId, confirmation, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Выбран проект TelegramUserId={TelegramUserId}", userId);
             return Result.Success();
@@ -113,7 +119,7 @@ public sealed class ProjectSelectionCallbackHandler
         var projects = await _selectionService.LoadProjectsAsync(userId, cancellationToken).ConfigureAwait(false);
         if (projects.IsFailure)
         {
-            await AnswerAsync(callback, MapError(projects.Error), cancellationToken).ConfigureAwait(false);
+            await AnswerAsync(callback, ProjectErrors.ToUserMessage(projects.Error), cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -141,17 +147,4 @@ public sealed class ProjectSelectionCallbackHandler
 
     private Task AnswerAsync(TelegramCallback callback, string text, CancellationToken cancellationToken)
         => _messageSender.AnswerCallbackAsync(callback.Id, text, cancellationToken);
-
-    private static string MapError(Error error)
-    {
-        if (error.Code == TodoistErrors.NotLinked.Code) return ProjectMessages.NotLinked;
-        if (error.Code == TodoistErrors.RelinkRequired.Code || error.Code == TodoistErrors.UnauthorizedCode) return ProjectMessages.RelinkRequired;
-        if (error.Code == TodoistErrors.RateLimited.Code) return TodoistErrors.RateLimited.Message;
-        if (error.Code == TaskErrors.InsufficientScope.Code) return TaskErrors.InsufficientScope.Message;
-        if (error.Code == ProjectErrors.ProjectUnavailable.Code) return ProjectErrors.ProjectUnavailable.Message;
-        if (error.Code == ProjectErrors.ProjectSaveFailed.Code) return ProjectErrors.ProjectSaveFailed.Message;
-        if (error.Code == ProjectErrors.ProjectCallbackInvalid.Code) return ProjectErrors.ProjectCallbackInvalid.Message;
-        if (error.Code == ProjectErrors.ProjectListUnavailable.Code) return ProjectErrors.ProjectListUnavailable.Message;
-        return ProjectErrors.ProjectListUnavailable.Message;
-    }
 }

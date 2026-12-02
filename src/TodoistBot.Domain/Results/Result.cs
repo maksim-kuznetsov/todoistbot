@@ -8,6 +8,8 @@ public class Result
 {
     protected Result(bool isSuccess, Error error)
     {
+        ArgumentNullException.ThrowIfNull(error);
+
         if (isSuccess && error != Error.None)
         {
             throw new InvalidOperationException("Успешный результат не может содержать ошибку.");

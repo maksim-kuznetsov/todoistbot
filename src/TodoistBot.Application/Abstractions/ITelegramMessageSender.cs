@@ -5,11 +5,15 @@ using TodoistBot.Domain.ValueObjects;
 
 /// <summary>
 /// Отправка сообщений пользователю. Абстракция над транспортом Telegram.
+/// Методы без суффикса <c>Try</c> при сбое транспорта выбрасывают исключение (в отличие от
+/// <c>Try*</c>-методов, возвращающих <see cref="Result"/>).
 /// </summary>
 public interface ITelegramMessageSender
 {
+    /// <summary>Отправить текст. При сбое транспорта выбрасывает исключение.</summary>
     Task SendTextAsync(TelegramUserId telegramUserId, string text, CancellationToken cancellationToken);
 
+    /// <summary>Отправить текст с URL-кнопкой. При сбое транспорта выбрасывает исключение.</summary>
     Task SendTextWithUrlButtonAsync(
         TelegramUserId telegramUserId,
         string text,
@@ -17,6 +21,7 @@ public interface ITelegramMessageSender
         string url,
         CancellationToken cancellationToken);
 
+    /// <summary>Отправить текст с inline-кнопками. При сбое транспорта выбрасывает исключение.</summary>
     Task SendTextWithCallbackButtonsAsync(
         TelegramUserId telegramUserId,
         string text,
@@ -72,5 +77,6 @@ public interface ITelegramMessageSender
         int messageId,
         CancellationToken cancellationToken);
 
+    /// <summary>Ответить на callback-запрос. При сбое транспорта выбрасывает исключение.</summary>
     Task AnswerCallbackAsync(string callbackId, string text, CancellationToken cancellationToken);
 }

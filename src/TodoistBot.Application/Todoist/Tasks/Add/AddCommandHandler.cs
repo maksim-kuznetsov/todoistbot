@@ -3,7 +3,6 @@ namespace TodoistBot.Application.Todoist.Tasks.Add;
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
 using TodoistBot.Application.Routing;
-using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Common;
 using TodoistBot.Domain.Results;
@@ -69,7 +68,7 @@ public sealed class AddCommandHandler : ICommandHandler
         if (target.IsFailure)
         {
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, MapError(target.Error), cancellationToken)
+                .SendTextAsync(context.TelegramUserId, TaskErrors.ToCreateUserMessage(target.Error), cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Создание задачи не начато TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
@@ -92,7 +91,7 @@ public sealed class AddCommandHandler : ICommandHandler
         if (execution.IsFailure)
         {
             await _messageSender
-                .SendTextAsync(context.TelegramUserId, MapError(execution.Error), cancellationToken)
+                .SendTextAsync(context.TelegramUserId, TaskErrors.ToCreateUserMessage(execution.Error), cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Создание задачи не удалось TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
@@ -105,17 +104,46 @@ public sealed class AddCommandHandler : ICommandHandler
         var title = string.IsNullOrWhiteSpace(task.Content) ? validated.Value : task.Content;
         var url = BuildTaskUrl(task.Id);
 
-        // Фича 010: обновить открытый список в том же сообщении (или заменить устаревший).
-        var refreshed = await _refresher
-            .RefreshLatestAsync(context.TelegramUserId, cancellationToken)
-            .ConfigureAwait(false);
-
-        // Подтверждение публикуется только если открытого списка не было: иначе новую задачу уже
-        // показывает обновлённый список, и отдельное сообщение лишь засоряет чат. FR-011.
-        if (!refreshed)
+        // Задача уже создана: обновление списка и подтверждение не должны «ронять» обработчик
+        // исключением транспорта (иначе пользователь не получит ответ и может создать дубль).
+        try
         {
-            await SendConfirmationAsync(context, title, url, projectName, isInbox, cancellationToken)
+            var refreshed = await _refresher
+                .RefreshLatestAsync(context.TelegramUserId, cancellationToken)
                 .ConfigureAwait(false);
+
+            // Подтверждение публикуется только если открытого списка не было: иначе новую задачу уже
+            // показывает обновлённый список, и отдельное сообщение лишь засоряет чат. FR-011.
+            if (!refreshed)
+            {
+                await SendConfirmationAsync(context, title, url, projectName, isInbox, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "Не удалось обновить/подтвердить после создания задачи TelegramUserId={TelegramUserId}",
+                context.TelegramUserId);
+
+            // Задача создана — пробуем хотя бы подтвердить (best-effort).
+            try
+            {
+                await SendConfirmationAsync(context, title, url, projectName, isInbox, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception sendException)
+            {
+                _logger.LogWarning(
+                    sendException,
+                    "Не удалось отправить подтверждение создания задачи TelegramUserId={TelegramUserId}",
+                    context.TelegramUserId);
+            }
         }
 
         _logger.LogInformation(
@@ -161,63 +189,6 @@ public sealed class AddCommandHandler : ICommandHandler
                 url,
                 cancellationToken)
             .ConfigureAwait(false);
-    }
-
-    private static string MapError(Error error)
-    {
-        if (error.Code == TaskErrors.ContentTooLongCode)
-        {
-            return error.Message;
-        }
-
-        if (error.Code == TaskErrors.CreationRejected.Code)
-        {
-            return TaskErrors.CreationRejected.Message;
-        }
-
-        if (error.Code == TaskErrors.CreationUncertain.Code
-            || error.Code == TaskErrors.OperationTimeoutCode)
-        {
-            return TaskErrors.CreationUncertain.Message;
-        }
-
-        if (error.Code == TaskErrors.InsufficientScope.Code)
-        {
-            return TaskErrors.InsufficientScope.Message;
-        }
-
-        if (error.Code == TodoistErrors.RateLimited.Code)
-        {
-            return TodoistErrors.RateLimited.Message;
-        }
-
-        if (error.Code == TodoistErrors.NotLinked.Code)
-        {
-            return TodoistErrors.NotLinked.Message;
-        }
-
-        if (error.Code == TodoistErrors.UnauthorizedCode
-            || error.Code == TodoistErrors.RelinkRequired.Code)
-        {
-            return TodoistErrors.RelinkRequired.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
-        {
-            return ProjectErrors.ProjectUnavailable.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectListUnavailable.Code)
-        {
-            return ProjectErrors.ProjectListUnavailable.Message;
-        }
-
-        if (error.Code == ProjectErrors.ProjectSaveFailed.Code)
-        {
-            return ProjectErrors.ProjectSaveFailed.Message;
-        }
-
-        return error.Message;
     }
 
     private static string? BuildTaskUrl(string? taskId)

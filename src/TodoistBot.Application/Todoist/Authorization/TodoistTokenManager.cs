@@ -122,13 +122,30 @@ public sealed class TodoistTokenManager
         }
 
         binding.AccessTokenProtected = _tokenProtector.ProtectAccess(refreshed.Value.AccessToken);
-        binding.RefreshTokenProtected = _tokenProtector.ProtectRefresh(refreshed.Value.RefreshToken);
+        // RFC 6749 §6: refresh-ответ может не содержать новый refresh token. Обновляем его
+        // только если он непустой, иначе затрём валидный токен зашифрованной пустой строкой.
+        if (!string.IsNullOrWhiteSpace(refreshed.Value.RefreshToken))
+        {
+            binding.RefreshTokenProtected = _tokenProtector.ProtectRefresh(refreshed.Value.RefreshToken);
+        }
+
         binding.AccessTokenExpiresAtUtc = refreshed.Value.ExpiresAtUtc;
         binding.GrantedScopes = refreshed.Value.Scope;
         binding.Status = TodoistBindingStatus.Active;
         binding.Version++;
 
-        await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Не удалось сохранить продлённый доступ Todoist TelegramUserId={TelegramUserId}",
+                binding.UserId);
+            return Result.Failure<string>(TodoistErrors.Unavailable);
+        }
 
         _logger.LogInformation("Доступ Todoist продлён TelegramUserId={TelegramUserId}", binding.UserId);
         return Result.Success(refreshed.Value.AccessToken);
@@ -152,7 +169,9 @@ public sealed class TodoistTokenManager
     {
         binding.Status = TodoistBindingStatus.Invalid;
         binding.Version++;
-        await _bindingRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // Очистка состояния не должна отменяться токеном вызывающего запроса: иначе при отмене
+        // инвалидация не сохранится, а исходная ошибка будет замаскирована.
+        await _bindingRepository.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
         _logger.LogWarning("Привязка Todoist помечена недействительной TelegramUserId={TelegramUserId}", binding.UserId);
     }

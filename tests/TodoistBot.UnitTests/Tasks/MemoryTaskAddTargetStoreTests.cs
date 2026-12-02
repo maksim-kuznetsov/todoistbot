@@ -1,15 +1,21 @@
 namespace TodoistBot.UnitTests.Tasks;
 
 using FluentAssertions;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
+using TodoistBot.Application.Configuration;
 using TodoistBot.Domain.ValueObjects;
 using TodoistBot.Infrastructure.Caching;
 
 public sealed class MemoryTaskAddTargetStoreTests
 {
+    private static MemoryTaskAddTargetStore CreateStore()
+        => new(new MemoryCache(new MemoryCacheOptions()), Options.Create(new TaskManagementOptions()));
+
     [Fact]
     public async Task Take_WithoutSet_ReturnsNull()
     {
-        var store = new MemoryTaskAddTargetStore();
+        var store = CreateStore();
 
         var target = await store.TakeAsync(TelegramUserId.From(1), CancellationToken.None);
 
@@ -19,7 +25,7 @@ public sealed class MemoryTaskAddTargetStoreTests
     [Fact]
     public async Task Set_Then_Take_ReturnsAndClears()
     {
-        var store = new MemoryTaskAddTargetStore();
+        var store = CreateStore();
         await store.SetAsync(TelegramUserId.From(1), 777, CancellationToken.None);
 
         var first = await store.TakeAsync(TelegramUserId.From(1), CancellationToken.None);
@@ -32,7 +38,7 @@ public sealed class MemoryTaskAddTargetStoreTests
     [Fact]
     public async Task Clear_RemovesTarget()
     {
-        var store = new MemoryTaskAddTargetStore();
+        var store = CreateStore();
         await store.SetAsync(TelegramUserId.From(1), 777, CancellationToken.None);
 
         await store.ClearAsync(TelegramUserId.From(1), CancellationToken.None);
@@ -43,7 +49,7 @@ public sealed class MemoryTaskAddTargetStoreTests
     [Fact]
     public async Task Targets_AreIsolatedByUser()
     {
-        var store = new MemoryTaskAddTargetStore();
+        var store = CreateStore();
         await store.SetAsync(TelegramUserId.From(1), 111, CancellationToken.None);
         await store.SetAsync(TelegramUserId.From(2), 222, CancellationToken.None);
 

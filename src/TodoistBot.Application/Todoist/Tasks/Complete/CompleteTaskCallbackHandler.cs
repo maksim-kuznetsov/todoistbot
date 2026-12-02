@@ -222,11 +222,19 @@ public sealed class CompleteTaskCallbackHandler
             .RebuildAsync(profile.TelegramUserId, messageId, cancellationToken)
             .ConfigureAwait(false);
 
+        if (rebuilt.IsFailure)
+        {
+            _logger.LogWarning(
+                "Не удалось перестроить список после действия TelegramUserId={TelegramUserId} ErrorCode={ErrorCode}",
+                profile.TelegramUserId,
+                rebuilt.Error.Code);
+        }
+
         await AnswerAsync(
                 callback,
                 rebuilt.IsSuccess
                     ? (targetCompleted ? CompleteTaskMessages.Completed : CompleteTaskMessages.Reopened)
-                    : TasksMessages.RefreshFailed,
+                    : (targetCompleted ? CompleteTaskMessages.CompletedFallback : CompleteTaskMessages.ReopenFallback),
                 cancellationToken)
             .ConfigureAwait(false);
     }

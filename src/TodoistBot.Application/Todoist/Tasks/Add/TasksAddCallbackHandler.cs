@@ -84,6 +84,19 @@ public sealed class TasksAddCallbackHandler
             return Result.Success();
         }
 
+        // Callback не проходит через DialogStateGuard, поэтому не подменяем состояние активного
+        // чужого сценария (подтверждение отвязки / ожидание авторизации) — просим завершить его.
+        if (user.State is not (DialogState.None or DialogState.AwaitingTaskText))
+        {
+            await _messageSender
+                .AnswerCallbackAsync(
+                    callback.Id,
+                    "Сначала завершите текущее действие или отправьте /cancel.",
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return Result.Success();
+        }
+
         user.State = DialogState.AwaitingTaskText;
         await _userRepository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await _addTargetStore

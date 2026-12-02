@@ -17,7 +17,9 @@ public static class ProjectListRenderer
         int page,
         bool currentValid)
     {
-        var ordered = OrderWithInboxFirst(projects);
+        var ordered = OrderWithInboxFirst(projects)
+            .Where(p => p.IsInbox || ProjectCallbackData.IsValidProjectId(p.Id))
+            .ToList();
         var total = ordered.Count;
         var pageSize = ProjectMessages.PageSize;
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
@@ -87,10 +89,6 @@ public static class ProjectListRenderer
             ProjectMessages.CurrentLine(currentName, !currentValid && !isInboxSelected),
             ProjectMessages.PageLine(safePage, totalPages, total),
         };
-        if (totalPages > 1)
-        {
-            // пустая строка перед навигацией не нужна
-        }
 
         var text = string.Join("\n", lines);
         if (text.Length > ProjectMessages.MaxMessageLength)

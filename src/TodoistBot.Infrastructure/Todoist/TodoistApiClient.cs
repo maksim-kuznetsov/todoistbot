@@ -23,6 +23,9 @@ public sealed class TodoistApiClient : ITodoistApiClient
         PropertyNameCaseInsensitive = true,
     };
 
+    /// <summary>Верхняя граница числа страниц пагинации (защита от бесконечного курсора).</summary>
+    private const int MaxPages = 1000;
+
     private readonly HttpClient _httpClient;
     private readonly TodoistOptions _options;
     private readonly ILogger<TodoistApiClient> _logger;
@@ -175,7 +178,7 @@ public sealed class TodoistApiClient : ITodoistApiClient
         var pages = await GetPaginatedAsync<ProjectDto>(
                 accessToken,
                 "/api/v1/projects",
-                TaskErrors.ListUnavailable,
+                ProjectErrors.ProjectListUnavailable,
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -406,9 +409,18 @@ public sealed class TodoistApiClient : ITodoistApiClient
             var items = new List<TDto>();
             string? cursor = null;
             var seenCursors = new HashSet<string>(StringComparer.Ordinal);
+            var pagesRead = 0;
 
             while (true)
             {
+                // Верхняя граница: сервер/прокси с «новым» курсором на каждой странице не должен
+                // крутить цикл бесконечно, накапливая items в памяти.
+                if (++pagesRead > MaxPages)
+                {
+                    _logger.LogWarning("Превышено допустимое число страниц пагинации Todoist ({MaxPages})", MaxPages);
+                    return Result.Failure<IReadOnlyList<TDto>>(unavailableError);
+                }
+
                 var query = cursor is null
                     ? "?limit=200"
                     : $"?limit=200&cursor={Uri.EscapeDataString(cursor)}";

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TodoistBot.Application.Configuration;
 using TodoistBot.Application.Todoist.Authorization;
 using TodoistBot.Domain.Abstractions;
+using TodoistBot.Domain.Entities;
 using TodoistBot.Domain.Enums;
 using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
@@ -51,35 +52,18 @@ public sealed class TodoistTaskAccess
         TelegramUserId telegramUserId,
         CancellationToken cancellationToken)
     {
-        var binding = await _bindingRepository
-            .GetByTelegramUserIdAsync(telegramUserId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (binding is null)
-        {
-            return Result.Failure<TodoistAccessContext>(TodoistErrors.NotLinked);
-        }
-
-        if (binding.Status == TodoistBindingStatus.Invalid)
-        {
-            return Result.Failure<TodoistAccessContext>(TodoistErrors.RelinkRequired);
-        }
-
-        var accessToken = await _tokenManager
-            .GetValidAccessTokenAsync(telegramUserId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (accessToken.IsFailure)
-        {
-            return Result.Failure<TodoistAccessContext>(accessToken.Error);
-        }
-
-        return Result.Success(new TodoistAccessContext(accessToken.Value, binding.TodoistUserId));
+        var resolved = await ResolveAccessAsync(telegramUserId, cancellationToken).ConfigureAwait(false);
+        return resolved.IsFailure
+            ? Result.Failure<TodoistAccessContext>(resolved.Error)
+            : Result.Success(resolved.Value.Context);
     }
 
-    public async Task<Result<TodoistAccessResult<T>>> ExecuteAsync<T>(
+    /// <summary>
+    /// Общая проверка доступа: активная привязка + валидный access token. Используется
+    /// <see cref="GetContextAsync"/> и <see cref="ExecuteAsync{T}"/>, чтобы правила доступа не расходились.
+    /// </summary>
+    private async Task<Result<(TodoistAccessContext Context, TodoistBinding Binding)>> ResolveAccessAsync(
         TelegramUserId telegramUserId,
-        Func<TodoistAccessContext, CancellationToken, Task<Result<T>>> operation,
         CancellationToken cancellationToken)
     {
         var binding = await _bindingRepository
@@ -88,12 +72,12 @@ public sealed class TodoistTaskAccess
 
         if (binding is null)
         {
-            return Result.Failure<TodoistAccessResult<T>>(TodoistErrors.NotLinked);
+            return Result.Failure<(TodoistAccessContext, TodoistBinding)>(TodoistErrors.NotLinked);
         }
 
         if (binding.Status == TodoistBindingStatus.Invalid)
         {
-            return Result.Failure<TodoistAccessResult<T>>(TodoistErrors.RelinkRequired);
+            return Result.Failure<(TodoistAccessContext, TodoistBinding)>(TodoistErrors.RelinkRequired);
         }
 
         var accessToken = await _tokenManager
@@ -102,11 +86,30 @@ public sealed class TodoistTaskAccess
 
         if (accessToken.IsFailure)
         {
-            return Result.Failure<TodoistAccessResult<T>>(accessToken.Error);
+            return Result.Failure<(TodoistAccessContext, TodoistBinding)>(accessToken.Error);
         }
 
-        var context = new TodoistAccessContext(accessToken.Value, binding.TodoistUserId);
-        var result = await InvokeWithTimeoutAsync(operation, context, cancellationToken).ConfigureAwait(false);
+        return Result.Success<(TodoistAccessContext, TodoistBinding)>(
+            (new TodoistAccessContext(accessToken.Value, binding.TodoistUserId), binding));
+    }
+
+    public async Task<Result<TodoistAccessResult<T>>> ExecuteAsync<T>(
+        TelegramUserId telegramUserId,
+        Func<TodoistAccessContext, CancellationToken, Task<Result<T>>> operation,
+        CancellationToken cancellationToken)
+    {
+        var resolved = await ResolveAccessAsync(telegramUserId, cancellationToken).ConfigureAwait(false);
+        if (resolved.IsFailure)
+        {
+            return Result.Failure<TodoistAccessResult<T>>(resolved.Error);
+        }
+
+        var context = resolved.Value.Context;
+        var binding = resolved.Value.Binding;
+
+        // Единый дедлайн на обе попытки (до и после refresh), чтобы общий таймаут не удваивался.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(_options.OverallTimeoutSeconds);
+        var result = await InvokeWithTimeoutAsync(operation, context, deadline, cancellationToken).ConfigureAwait(false);
 
         if (result.IsFailure && IsUnauthorized(result.Error))
         {
@@ -120,7 +123,7 @@ public sealed class TodoistTaskAccess
             }
 
             context = context with { AccessToken = refreshed.Value };
-            result = await InvokeWithTimeoutAsync(operation, context, cancellationToken).ConfigureAwait(false);
+            result = await InvokeWithTimeoutAsync(operation, context, deadline, cancellationToken).ConfigureAwait(false);
 
             if (result.IsFailure && IsUnauthorized(result.Error))
             {
@@ -147,10 +150,17 @@ public sealed class TodoistTaskAccess
     private async Task<Result<T>> InvokeWithTimeoutAsync<T>(
         Func<TodoistAccessContext, CancellationToken, Task<Result<T>>> operation,
         TodoistAccessContext context,
+        DateTimeOffset deadline,
         CancellationToken cancellationToken)
     {
+        var remaining = deadline - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero)
+        {
+            return Result.Failure<T>(TaskErrors.OperationTimeout);
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(_options.OverallTimeoutSeconds));
+        timeout.CancelAfter(remaining);
 
         try
         {

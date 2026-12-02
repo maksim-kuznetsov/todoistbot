@@ -62,17 +62,36 @@ public sealed class UnlinkCommandHandler : ICommandHandler
 
         var buttons = new[]
         {
-            new TelegramButton(UnlinkMessages.ButtonConfirm, $"td:unlink:ok:{token}"),
-            new TelegramButton(UnlinkMessages.ButtonCancel, $"td:unlink:no:{token}"),
+            new TelegramButton(UnlinkMessages.ButtonConfirm, UnlinkCallbackData.BuildConfirm(token)),
+            new TelegramButton(UnlinkMessages.ButtonCancel, UnlinkCallbackData.BuildCancel(token)),
         };
 
-        await _messageSender
-            .SendTextWithCallbackButtonsAsync(
-                context.TelegramUserId,
-                UnlinkMessages.BuildConfirm(binding.DisplayName),
-                buttons,
-                cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _messageSender
+                .SendTextWithCallbackButtonsAsync(
+                    context.TelegramUserId,
+                    UnlinkMessages.BuildConfirm(binding.DisplayName),
+                    buttons,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            // Кнопки не дошли: откатываем ожидание и одноразовый токен, иначе пользователь
+            // «застрянет» в AwaitingUnlinkConfirmation без кнопок.
+            _logger.LogWarning(
+                exception,
+                "Не удалось отправить подтверждение отвязки TelegramUserId={TelegramUserId}",
+                context.TelegramUserId);
+
+            binding.UnlinkRequestTokenHash = null;
+            binding.UnlinkRequestExpiresAtUtc = null;
+            binding.Version++;
+            context.User.State = DialogState.None;
+            await _bindingRepository.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
 
         _logger.LogInformation(
             "Запрошено подтверждение отвязки Todoist TelegramUserId={TelegramUserId}",

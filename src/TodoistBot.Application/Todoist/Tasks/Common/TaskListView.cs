@@ -1,5 +1,6 @@
 namespace TodoistBot.Application.Todoist.Tasks.Common;
 
+using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
@@ -12,7 +13,7 @@ public sealed record TaskListView(
     DateTimeOffset CreatedAtUtc,
     IReadOnlyList<TaskListItem> Items,
     string? ProjectFilterId = null,
-    string ProjectName = "Входящие",
+    string ProjectName = ProjectMessages.InboxName,
     bool IsInbox = true);
 
 /// <summary>Элемент снимка списка задач.</summary>

@@ -11,6 +11,11 @@ public sealed class Result<TValue> : Result
     internal Result(TValue? value, bool isSuccess, Error error)
         : base(isSuccess, error)
     {
+        if (isSuccess && value is null)
+        {
+            throw new InvalidOperationException("Успешный результат должен содержать значение.");
+        }
+
         _value = value;
     }
 

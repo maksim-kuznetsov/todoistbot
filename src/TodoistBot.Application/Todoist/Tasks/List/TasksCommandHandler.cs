@@ -69,6 +69,18 @@ public sealed class TasksCommandHandler : ICommandHandler
         var snapshot = execution.Value.Value;
         if (snapshot.Items.Count == 0)
         {
+            // Прежний открытый список инвалидируем: иначе /add (RefreshLatestAsync) обновил бы
+            // старое сообщение другого проекта, оставив пустое сообщение висеть.
+            var latest = await _viewStore
+                .GetLatestAsync(context.TelegramUserId, cancellationToken)
+                .ConfigureAwait(false);
+            if (latest.IsSuccess)
+            {
+                await _viewStore
+                    .RemoveAsync(context.TelegramUserId, latest.Value.MessageId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             // Фича 011: пустой список показывается с кнопками «➕ Добавить» и «🔄 Обновить».
             await _messageSender
                 .SendTextWithCallbackButtonsAsync(

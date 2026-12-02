@@ -2,6 +2,7 @@
 
 using Microsoft.Extensions.Logging;
 using TodoistBot.Application.Abstractions;
+using TodoistBot.Application.Commands.Unknown;
 using TodoistBot.Application.Todoist.Projects;
 using TodoistBot.Application.Todoist.Tasks.Add;
 using TodoistBot.Application.Todoist.Tasks.Complete;
@@ -13,7 +14,9 @@ using TodoistBot.Domain.Results;
 public sealed class CallbackDispatcher
 {
     private const string FallbackText =
-        "Кнопка не поддерживается. Доступные команды: /start, /help, /add, /project, /tasks, /link, /status, /unlink, /cancel.";
+        $"{UnknownMessages.UnsupportedButton} Доступные команды: {UnknownMessages.AvailableCommands}.";
+
+    private const string CallbackErrorText = "Не удалось обработать действие. Попробуйте ещё раз.";
 
     private readonly ITelegramMessageSender _messageSender;
     private readonly UnlinkCallbackHandler _unlinkHandler;
@@ -53,6 +56,43 @@ public sealed class CallbackDispatcher
             "Обработка callback-запроса TelegramUserId={TelegramUserId}",
             profile.TelegramUserId);
 
+        try
+        {
+            return await DispatchCoreAsync(profile, callback, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // Исключение внутри обработчика не должно оставлять callback без ответа: у клиента
+            // кнопка «висит» до таймаута. Гарантируем ответ и возвращаем ошибку.
+            _logger.LogError(
+                exception,
+                "Ошибка обработки callback TelegramUserId={TelegramUserId}",
+                profile.TelegramUserId);
+
+            try
+            {
+                await _messageSender
+                    .AnswerCallbackAsync(callback.Id, CallbackErrorText, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception answerException)
+            {
+                _logger.LogWarning(answerException, "Не удалось ответить на callback после ошибки");
+            }
+
+            return Result.Failure(new Error("callback.failed", CallbackErrorText));
+        }
+    }
+
+    private async Task<Result> DispatchCoreAsync(
+        TelegramUserProfile profile,
+        TelegramCallback callback,
+        CancellationToken cancellationToken)
+    {
         if (UnlinkCallbackHandler.CanHandle(callback.Data))
         {
             return await _unlinkHandler
@@ -96,7 +136,7 @@ public sealed class CallbackDispatcher
         }
 
         await _messageSender
-            .AnswerCallbackAsync(callback.Id, "Кнопка не поддерживается.", cancellationToken)
+            .AnswerCallbackAsync(callback.Id, UnknownMessages.UnsupportedButton, cancellationToken)
             .ConfigureAwait(false);
 
         await _messageSender

@@ -9,7 +9,9 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
     public AppDbContext CreateDbContext(string[] args)
     {
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        optionsBuilder.UseSqlite("Data Source=todobot.db");
+        var connectionString = Environment.GetEnvironmentVariable("Database__ConnectionString")
+            ?? "Data Source=todobot.db";
+        optionsBuilder.UseSqlite(connectionString);
         return new AppDbContext(optionsBuilder.Options);
     }
 }

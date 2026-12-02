@@ -71,7 +71,68 @@ public static class TaskErrors
             + "Сократите текст и отправьте /add заново.");
 
     public static Error FromRefresh(Error error)
-        => error.Code == TodoistErrors.RelinkRequired.Code ? TodoistErrors.RelinkRequired : error;
+        => error.Code == TodoistErrors.UnauthorizedCode || error.Code == TodoistErrors.RelinkRequired.Code
+            ? TodoistErrors.RelinkRequired
+            : error;
+
+    /// <summary>
+    /// Единое понятное сообщение для ошибки создания задачи (используется и <c>/add</c>, и
+    /// «добавить из списка»), чтобы тексты не расходились.
+    /// </summary>
+    public static string ToCreateUserMessage(Error error)
+    {
+        if (error.Code == ContentTooLongCode)
+        {
+            return error.Message;
+        }
+
+        if (error.Code == CreationRejected.Code)
+        {
+            return CreationRejected.Message;
+        }
+
+        if (error.Code == CreationUncertain.Code || error.Code == OperationTimeoutCode)
+        {
+            return CreationUncertain.Message;
+        }
+
+        if (error.Code == InsufficientScope.Code)
+        {
+            return InsufficientScope.Message;
+        }
+
+        if (error.Code == TodoistErrors.RateLimited.Code)
+        {
+            return TodoistErrors.RateLimited.Message;
+        }
+
+        if (error.Code == TodoistErrors.NotLinked.Code)
+        {
+            return TodoistErrors.NotLinked.Message;
+        }
+
+        if (error.Code == TodoistErrors.UnauthorizedCode || error.Code == TodoistErrors.RelinkRequired.Code)
+        {
+            return TodoistErrors.RelinkRequired.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectUnavailable.Code)
+        {
+            return ProjectErrors.ProjectUnavailable.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectListUnavailable.Code)
+        {
+            return ProjectErrors.ProjectListUnavailable.Message;
+        }
+
+        if (error.Code == ProjectErrors.ProjectSaveFailed.Code)
+        {
+            return ProjectErrors.ProjectSaveFailed.Message;
+        }
+
+        return error.Message;
+    }
 
     /// <summary>
     /// Единое пользовательское RU-сообщение для ошибок сценариев списка задач (фичи 009):

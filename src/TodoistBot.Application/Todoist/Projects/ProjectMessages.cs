@@ -54,7 +54,14 @@ public static class ProjectMessages
             return trimmed;
         }
 
-        return trimmed[..MaxNameLength] + "…";
+        // Оставляем место под «…», чтобы уложиться в MaxNameLength, и не разрываем суррогатную пару.
+        var cut = MaxNameLength - 1;
+        if (cut > 0 && char.IsHighSurrogate(trimmed[cut - 1]))
+        {
+            cut--;
+        }
+
+        return string.Concat(trimmed.AsSpan(0, cut), "…");
     }
 
     /// <summary>Экранирование не требуется (plain text); убираем переводы строк для безопасности отображения.</summary>

@@ -56,7 +56,7 @@ public sealed class TasksRefreshCallbackHandler
 
             await AnswerAsync(
                     callback,
-                    rebuilt.IsSuccess ? TasksMessages.Refreshed : TasksMessages.RefreshFailed,
+                    rebuilt.IsSuccess ? TasksMessages.Refreshed : TaskErrors.ToUserMessage(rebuilt.Error),
                     cancellationToken)
                 .ConfigureAwait(false);
             _logger.LogInformation(
