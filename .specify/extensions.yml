@@ -1,0 +1,12 @@
+# Project-level extension registration and hook configuration.
+# Read by spec-kit command templates (e.g. /speckit.implement reads hooks.after_implement).
+hooks:
+  after_implement:
+    - id: ocr_review
+      extension: open-code-review
+      command: ocr.review
+      enabled: true
+      optional: true
+      priority: 10
+      description: "Прогнать open-code-review по реализованному изменению"
+      prompt: "Запустить open-code-review по реализованному изменению?"

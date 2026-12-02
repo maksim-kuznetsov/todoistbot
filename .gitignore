@@ -71,3 +71,6 @@ Thumbs.db
 docker-compose.override.yml
 
 packages/
+
+# Spec Kit — machine-local catalog cache
+.specify/extensions/.cache/
