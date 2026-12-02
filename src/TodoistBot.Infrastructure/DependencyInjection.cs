@@ -24,9 +24,25 @@ public static class DependencyInjection
             .GetSection(DatabaseOptions.SectionName)
             .Get<DatabaseOptions>() ?? new DatabaseOptions();
 
+        // Нормализуем и валидируем провайдер явно: иначе опечатка (например, «Postgre»)
+        // молча уходила бы в ветку SQLite и приложение стартовало бы на пустой локальной БД.
+        var provider = databaseOptions.Provider?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(databaseOptions.ConnectionString))
+        {
+            throw new InvalidOperationException(
+                "Не задана строка подключения Database:ConnectionString.");
+        }
+
+        if (provider is not ("postgres" or "postgresql" or "sqlite" or "" or null))
+        {
+            throw new InvalidOperationException(
+                $"Неизвестный Database:Provider '{databaseOptions.Provider}'. "
+                + "Допустимые значения: Sqlite, Postgres.");
+        }
+
         services.AddDbContext<AppDbContext>(options =>
         {
-            switch (databaseOptions.Provider?.ToLowerInvariant())
+            switch (provider)
             {
                 case "postgres":
                 case "postgresql":
@@ -60,7 +76,9 @@ public static class DependencyInjection
                 options.Retry.MaxRetryAttempts = 3;
                 options.Retry.DisableForUnsafeHttpMethods();
                 options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
-                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(10);
+                // Бюджет должен покрывать все попытки: AttemptTimeout * (MaxRetryAttempts + 1) = 20s,
+                // иначе total-таймаут обрывает повторы, и они почти не отрабатывают.
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
                 options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
             });
 

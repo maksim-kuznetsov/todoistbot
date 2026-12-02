@@ -4,7 +4,7 @@ namespace TodoistBot.Application.Commands.Unknown;
 public static class UnknownMessages
 {
     public const string AvailableCommands =
-        "/start, /help, /add, /tasks, /link, /status, /unlink, /cancel";
+        "/start, /help, /add, /project, /tasks, /link, /status, /unlink, /cancel";
 
     public const string UnknownText =
         "Извините, я не понял это сообщение.\n"
@@ -16,7 +16,4 @@ public static class UnknownMessages
 
     public static string BuildUnknownCommand(string command)
         => $"Команда «{command}» не распознана.\nДоступные команды: {AvailableCommands}.";
-
-    public static string BuildUnknownText()
-        => UnknownText;
 }

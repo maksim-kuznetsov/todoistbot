@@ -16,6 +16,11 @@ using AppDataProtectionOptions = TodoistBot.Infrastructure.Configuration.DataPro
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Путь к логам строим от ContentRootPath, а не от текущего рабочего каталога процесса:
+// при запуске из другого каталога (docker, systemd, dotnet run из корня solution)
+// файлы должны попадать в каталог приложения.
+var logsPath = Path.Combine(builder.Environment.ContentRootPath, "logs", "todobot-.log");
+
 // Структурированное логирование Serilog с маскировкой чувствительных данных (FR-009, принцип V).
 builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     .MinimumLevel.Information()
@@ -23,7 +28,7 @@ builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     .Enrich.FromLogContext()
     .Destructure.With<SensitiveDataDestructuringPolicy>()
     .WriteTo.Console()
-    .WriteTo.File("logs/todobot-.log", rollingInterval: RollingInterval.Day));
+    .WriteTo.File(logsPath, rollingInterval: RollingInterval.Day));
 
 // Не логировать query string OAuth callback (code/state) стандартными логами ASP.NET Core.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -32,6 +37,13 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 builder.Services.Configure<TelegramBotOptions>(builder.Configuration.GetSection(TelegramBotOptions.SectionName));
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
 builder.Services.Configure<AppDataProtectionOptions>(builder.Configuration.GetSection(AppDataProtectionOptions.SectionName));
+
+// Токен бота валидируем на старте (как TaskManagementOptions/TodoistOptions), а не лениво
+// в фабрике: иначе при PollingEnabled=false конфигурация осталась бы непроверенной.
+builder.Services.AddOptions<TelegramBotOptions>()
+    .Bind(builder.Configuration.GetSection(TelegramBotOptions.SectionName))
+    .Validate(options => !string.IsNullOrWhiteSpace(options.Token), "Не задан TelegramBot:Token.")
+    .ValidateOnStart();
 
 builder.Services.AddOptions<TaskManagementOptions>()
     .Bind(builder.Configuration.GetSection(TaskManagementOptions.SectionName))
@@ -91,14 +103,6 @@ builder.Services.AddSingleton<ITelegramMessageSender, TelegramMessageSender>();
 builder.Services.AddSingleton<ITelegramBotClient>(serviceProvider =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<TelegramBotOptions>>().Value;
-
-    if (string.IsNullOrWhiteSpace(options.Token))
-    {
-        throw new InvalidOperationException(
-            "Не задан токен бота. Укажите TelegramBot:Token через user-secrets "
-            + "или переменную окружения TelegramBot__Token.");
-    }
-
     return new TelegramBotClient(options.Token);
 });
 
