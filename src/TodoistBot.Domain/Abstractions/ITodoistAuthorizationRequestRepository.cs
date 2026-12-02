@@ -10,7 +10,10 @@ public interface ITodoistAuthorizationRequestRepository
     /// <summary>Найти запрос по SHA-256 от state (включая пользователя).</summary>
     Task<TodoistAuthorizationRequest?> GetByStateHashAsync(string stateHash, CancellationToken cancellationToken);
 
-    /// <summary>Заменить активный запрос пользователя новым (без сохранения).</summary>
+    /// <summary>
+    /// Заменить активный запрос пользователя новым (без сохранения; удаление и вставка
+    /// сохраняются одним <c>SaveChanges</c> вызывающего кода — атомарно).
+    /// </summary>
     Task ReplaceForUserAsync(
         int userId,
         string stateHash,

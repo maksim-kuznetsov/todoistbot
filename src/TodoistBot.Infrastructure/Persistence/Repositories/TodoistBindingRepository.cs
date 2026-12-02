@@ -22,6 +22,7 @@ public sealed class TodoistBindingRepository : ITodoistBindingRepository
 
     public Task<TodoistBinding?> GetByUserIdAsync(int userId, CancellationToken cancellationToken)
         => _dbContext.TodoistBindings
+            .Include(binding => binding.User)
             .FirstOrDefaultAsync(binding => binding.UserId == userId, cancellationToken);
 
     public void Add(TodoistBinding binding) => _dbContext.TodoistBindings.Add(binding);

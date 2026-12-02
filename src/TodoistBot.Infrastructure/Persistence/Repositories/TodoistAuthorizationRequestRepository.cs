@@ -26,10 +26,16 @@ public sealed class TodoistAuthorizationRequestRepository : ITodoistAuthorizatio
         DateTimeOffset expiresAtUtc,
         CancellationToken cancellationToken)
     {
-        await _dbContext.TodoistAuthorizationRequests
+        // Удаление выполняем через трекер изменений (а не ExecuteDeleteAsync), чтобы удаление
+        // старого и вставка нового запроса попадали в один SaveChanges вызывающего кода — атомарно.
+        // ExecuteDeleteAsync срабатывал немедленно, и при сбое сохранения нового запроса у
+        // пользователя не оставалось ни старого, ни нового state.
+        var existing = await _dbContext.TodoistAuthorizationRequests
             .Where(request => request.UserId == userId)
-            .ExecuteDeleteAsync(cancellationToken)
+            .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        _dbContext.TodoistAuthorizationRequests.RemoveRange(existing);
 
         _dbContext.TodoistAuthorizationRequests.Add(new TodoistAuthorizationRequest
         {
