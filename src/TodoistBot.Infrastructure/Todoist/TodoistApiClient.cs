@@ -81,16 +81,26 @@ public sealed class TodoistApiClient : ITodoistApiClient
                 .ConfigureAwait(false);
 
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                _logger.LogWarning("Ответ Todoist user имеет неожиданный формат (корень не объект)");
+                return Result.Failure<TodoistAccount>(TodoistErrors.StatusUnavailable);
+            }
+
             var id = root.TryGetProperty("id", out var idElement)
                 ? idElement.ToString()
                 : string.Empty;
 
             string? displayName = null;
-            if (root.TryGetProperty("full_name", out var fullName) && !string.IsNullOrWhiteSpace(fullName.GetString()))
+            if (root.TryGetProperty("full_name", out var fullName)
+                && fullName.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(fullName.GetString()))
             {
                 displayName = fullName.GetString();
             }
-            else if (root.TryGetProperty("name", out var name) && !string.IsNullOrWhiteSpace(name.GetString()))
+            else if (root.TryGetProperty("name", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(name.GetString()))
             {
                 displayName = name.GetString();
             }

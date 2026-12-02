@@ -355,7 +355,7 @@ public sealed class TaskListRenderer
             return (fallbackDue.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture), fallbackDue);
         }
 
-        return (Normalize(raw), DateTime.MinValue);
+        return (Normalize(raw), null);
     }
 
     private static int CompareCandidates(Candidate left, Candidate right)

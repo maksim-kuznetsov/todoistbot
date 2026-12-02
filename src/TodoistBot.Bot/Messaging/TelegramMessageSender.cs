@@ -137,9 +137,10 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
 
             return new TelegramSentMessage(sent.MessageId);
         }
-        catch (ApiRequestException ex)
+        catch (ApiRequestException ex) when (ex.ErrorCode == 400)
         {
-            // Клиент не поддерживает насыщенные сообщения — деградация к plain-тексту с клавиатурой.
+            // 400 — клиент не поддерживает насыщенные сообщения: деградация к plain-тексту с
+            // клавиатурой. Прочие коды (429/401/403/5xx) не деградируем, а пробрасываем.
             _logger.LogWarning(
                 ex,
                 "SendRichMessage не удался (код {ErrorCode}): {Description}. Деградация к тексту с клавиатурой.",
@@ -168,6 +169,10 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
                 ChatId = telegramUserId.Value,
                 MessageId = messageId,
                 RichMessage = new InputRichMessage { Html = RichMessageHtmlBuilder.BuildHtml(message) },
+                // Явно сбрасываем прежнюю inline-клавиатуру: без reply_markup Telegram оставляет
+                // кнопки от прошлого (fallback-)редактирования, и на сообщении появляются
+                // «мёртвые» кнопки со stale callback_data.
+                ReplyMarkup = new InlineKeyboardMarkup(Array.Empty<InlineKeyboardButton[]>()),
             };
 
             await _botClient
@@ -181,8 +186,10 @@ public sealed class TelegramMessageSender : ITelegramMessageSender
             // Содержимое не изменилось — редактировать нечего; это не ошибка, деградация не нужна.
             return Result.Success();
         }
-        catch (ApiRequestException ex)
+        catch (ApiRequestException ex) when (ex.ErrorCode == 400)
         {
+            // 400 — клиент/сервер не поддержал rich-сообщение. Прочие коды (429/401/403/5xx)
+            // не деградируем, а пробрасываем, чтобы не усиливать троттлинг и не терять причину.
             _logger.LogWarning(
                 ex,
                 "TryEditRichMessage не удался (код {ErrorCode}): {Description}. Деградация к тексту с клавиатурой.",
