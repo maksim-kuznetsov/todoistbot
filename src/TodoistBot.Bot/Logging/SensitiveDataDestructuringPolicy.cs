@@ -13,24 +13,23 @@ public sealed class SensitiveDataDestructuringPolicy : IDestructuringPolicy
 {
     private const string Mask = "***";
 
-    private static readonly HashSet<string> SensitiveNames = new(StringComparer.OrdinalIgnoreCase)
-    {
+    // Сопоставление по подстроке, а не по точному имени: реальные свойства проекта называются
+    // AccessTokenProtected / RefreshTokenProtected / UnlinkRequestTokenHash, поэтому точное
+    // совпадение не срабатывало и объекты логировались целиком (FR-009).
+    private static readonly string[] SensitiveNameFragments =
+    [
         "token",
         "connectionstring",
         "password",
         "secret",
         "apikey",
-        "accesstoken",
-        "refreshtoken",
-        "clientsecret",
         "oauthstate",
         "authorizationcode",
         "content",
-        "taskcontent",
         "tasktitle",
         "projectname",
         "duedate",
-    };
+    ];
 
     public bool TryDestructure(
         object value,
@@ -46,17 +45,36 @@ public sealed class SensitiveDataDestructuringPolicy : IDestructuringPolicy
             return false;
         }
 
-        var eventProperties = properties
-            .Select(property => new LogEventProperty(
+        var eventProperties = new List<LogEventProperty>(properties.Length);
+        foreach (var property in properties)
+        {
+            var propertyValue = IsSensitive(property) ? Mask : SafeGetValue(value, property);
+            eventProperties.Add(new LogEventProperty(
                 property.Name,
-                propertyValueFactory.CreatePropertyValue(
-                    IsSensitive(property) ? Mask : property.GetValue(value),
-                    destructureObjects: true)))
-            .ToList();
+                propertyValueFactory.CreatePropertyValue(propertyValue, destructureObjects: true)));
+        }
 
         result = new StructureValue(eventProperties, type.Name);
         return true;
     }
 
-    private static bool IsSensitive(PropertyInfo property) => SensitiveNames.Contains(property.Name);
+    private static bool IsSensitive(PropertyInfo property)
+        => SensitiveNameFragments.Any(
+            fragment => property.Name.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Безопасное чтение свойства: геттер может бросить (индексатор, ленивая навигация EF Core
+    /// на освобождённом <c>DbContext</c>), а политика логирования не должна ломать запись лога.
+    /// </summary>
+    private static object? SafeGetValue(object instance, PropertyInfo property)
+    {
+        try
+        {
+            return property.GetValue(instance);
+        }
+        catch (Exception)
+        {
+            return Mask;
+        }
+    }
 }

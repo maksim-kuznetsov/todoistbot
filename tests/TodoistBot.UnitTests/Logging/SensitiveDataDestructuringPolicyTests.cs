@@ -41,6 +41,30 @@ public sealed class SensitiveDataDestructuringPolicyTests
         result.Should().BeNull();
     }
 
+    [Fact]
+    public void TryDestructure_MasksRealBindingSecretPropertyNames()
+    {
+        // Реальные имена в TodoistBinding: точное совпадение раньше не срабатывало, и объект
+        // логировался целиком (FR-009). Проверяем маскирование по подстроке.
+        var payload = new BindingPayload(
+            AccessTokenProtected: "access",
+            RefreshTokenProtected: "refresh",
+            UnlinkRequestTokenHash: "hash");
+
+        var handled = _policy.TryDestructure(payload, _factory, out var result);
+
+        handled.Should().BeTrue();
+        var structure = result.Should().BeOfType<StructureValue>().Subject;
+        structure.Properties.Single(p => p.Name == nameof(BindingPayload.AccessTokenProtected)).Value
+            .Should().BeOfType<ScalarValue>().Which.Value.Should().Be("***");
+        structure.Properties.Single(p => p.Name == nameof(BindingPayload.RefreshTokenProtected)).Value
+            .Should().BeOfType<ScalarValue>().Which.Value.Should().Be("***");
+        structure.Properties.Single(p => p.Name == nameof(BindingPayload.UnlinkRequestTokenHash)).Value
+            .Should().BeOfType<ScalarValue>().Which.Value.Should().Be("***");
+        structure.Properties.Single(p => p.Name == nameof(BindingPayload.TodoistUserId)).Value
+            .Should().BeOfType<ScalarValue>().Which.Value.Should().Be("owner");
+    }
+
     private static object CreatePayload(string propertyName, string value)
     {
         var type = propertyName switch
@@ -67,6 +91,14 @@ public sealed class SensitiveDataDestructuringPolicyTests
     }
 
     private sealed record NonSensitivePayload(string Value);
+
+    private sealed record BindingPayload(
+        string AccessTokenProtected,
+        string RefreshTokenProtected,
+        string UnlinkRequestTokenHash)
+    {
+        public string TodoistUserId { get; init; } = "owner";
+    }
 
     private sealed record AccessTokenPayload(string AccessToken);
 

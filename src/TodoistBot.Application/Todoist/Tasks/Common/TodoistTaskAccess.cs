@@ -10,7 +10,15 @@ using TodoistBot.Domain.Results;
 using TodoistBot.Domain.ValueObjects;
 
 /// <summary>Контекст доступа к Todoist конкретного пользователя.</summary>
-public sealed record TodoistAccessContext(string AccessToken, string TodoistUserId);
+public sealed record TodoistAccessContext(string AccessToken, string TodoistUserId)
+{
+    /// <summary>
+    /// Маскирует access token: автогенерируемый <c>ToString()</c> у record печатал бы секрет,
+    /// и токен мог бы утечь в лог или текст исключения.
+    /// </summary>
+    public override string ToString()
+        => $"{nameof(TodoistAccessContext)} {{ {nameof(TodoistUserId)} = {TodoistUserId}, {nameof(AccessToken)} = *** }}";
+}
 
 /// <summary>Результат операции вместе с контекстом доступа (для привязки снимка к аккаунту).</summary>
 public sealed record TodoistAccessResult<T>(T Value, TodoistAccessContext Context);
