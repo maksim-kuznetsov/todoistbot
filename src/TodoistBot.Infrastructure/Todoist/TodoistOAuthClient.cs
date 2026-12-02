@@ -159,14 +159,14 @@ public sealed class TodoistOAuthClient : ITodoistOAuthClient
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning("Истёк таймаут OAuth-запроса Todoist (refresh={IsRefresh})", isRefresh);
-            return Result.Failure<TodoistTokenSet>(
-                isRefresh ? TodoistErrors.RelinkRequired : TodoistErrors.Unavailable);
+            // Таймаут — временная ошибка: привязку не инвалидируем, иначе разовый сетевой
+            // сбой потребовал бы повторного /link.
+            return Result.Failure<TodoistTokenSet>(TodoistErrors.Unavailable);
         }
         catch (HttpRequestException exception)
         {
             _logger.LogWarning(exception, "Сетевая ошибка OAuth-запроса Todoist");
-            return Result.Failure<TodoistTokenSet>(
-                isRefresh ? TodoistErrors.RelinkRequired : TodoistErrors.Unavailable);
+            return Result.Failure<TodoistTokenSet>(TodoistErrors.Unavailable);
         }
     }
 
@@ -177,14 +177,14 @@ public sealed class TodoistOAuthClient : ITodoistOAuthClient
             return TodoistErrors.RateLimited;
         }
 
-        if (isRefresh)
+        if (statusCode >= 500)
         {
-            return TodoistErrors.RelinkRequired;
+            // Временная недоступность Todoist: привязка остаётся валидной.
+            return TodoistErrors.Unavailable;
         }
 
-        return statusCode >= 500
-            ? TodoistErrors.Unavailable
-            : TodoistErrors.ExchangeFailed;
+        // Терминальный отказ (400/401/403 и т.п.): при refresh refresh token больше не принимается.
+        return isRefresh ? TodoistErrors.RelinkRequired : TodoistErrors.ExchangeFailed;
     }
 
     private sealed record TokenResponse(
