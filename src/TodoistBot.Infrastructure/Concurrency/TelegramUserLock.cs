@@ -58,6 +58,9 @@ public sealed class TelegramUserLock : ITelegramUserLock
             if (entry.RefCount <= 0)
             {
                 _entries.Remove(key);
+                // RefCount == 0 под _gate гарантирует отсутствие держателей/ожидающих,
+                // поэтому семафор можно безопасно освободить (иначе — утечка ресурсов).
+                entry.Semaphore.Dispose();
             }
         }
     }

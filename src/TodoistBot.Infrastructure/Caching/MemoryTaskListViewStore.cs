@@ -40,6 +40,9 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
         var key = BuildKey(telegramUserId, messageId);
         if (!_cache.TryGetValue(key, out TaskListView? view) || view is null)
         {
+            // Запись могла быть вытеснена из кэша по памяти — чистим «мёртвый» индекс
+            // последнего сообщения, иначе он навсегда указывает на несуществующий снимок.
+            _latestMessageByUser.TryRemove(new KeyValuePair<long, long>(telegramUserId.Value, messageId));
             return Task.FromResult(Result.Failure<TaskListView>(TaskErrors.ViewExpired));
         }
 
@@ -70,7 +73,6 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
     public Task<Result> SaveAsync(TaskListView view, CancellationToken cancellationToken)
     {
         var key = BuildKey(view.OwnerTelegramUserId, view.MessageId);
-        _latestMessageByUser[view.OwnerTelegramUserId] = view.MessageId;
         _cache.Set(
             key,
             view,
@@ -78,6 +80,10 @@ public sealed class MemoryTaskListViewStore : ITaskListViewStore
             {
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(_options.ViewLifetimeMinutes),
             });
+
+        // Индекс обновляем после записи в кэш: иначе параллельный GetLatestAsync мог бы увидеть
+        // новый MessageId, которого ещё нет в кэше, и вернуть ViewExpired при валидном списке.
+        _latestMessageByUser[view.OwnerTelegramUserId] = view.MessageId;
 
         return Task.FromResult(Result.Success());
     }
